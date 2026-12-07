@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 browser = { path = "../browser" }
+glib-unix.workspace = true
 gtk.workspace = true
 render.workspace = true
 thiserror.workspace = true

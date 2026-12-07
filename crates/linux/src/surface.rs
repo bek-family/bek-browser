@@ -11,13 +11,17 @@ use render::Canvas;
 /// What draws a surface's canvas, at the canvas's own size.
 pub type Paint = Box<dyn FnMut(&mut Canvas)>;
 
-/// A widget `height` pixels high (or as high as it is given, for `None`)
-/// that `paint` draws.
-pub fn new(height: Option<i32>, paint: Paint) -> gtk::DrawingArea {
+/// A widget `height` pixels high, or as high as it is given for `None`.
+pub fn new(height: Option<i32>) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder().hexpand(true).build();
     if let Some(height) = height {
         area.set_content_height(height);
     }
+    area
+}
+
+/// `area` drawn by `paint` from now on.
+pub fn paint(area: &gtk::DrawingArea, paint: Paint) {
     let paint = Rc::new(RefCell::new(paint));
     let canvas: RefCell<Option<Canvas>> = RefCell::new(None);
     area.set_draw_func(move |_, context, width, height| {
@@ -31,7 +35,6 @@ pub fn new(height: Option<i32>, paint: Paint) -> gtk::DrawingArea {
             eprintln!("bek-browser: a surface was not shown: {error}");
         }
     });
-    area
 }
 
 /// The canvas kept, made again when it is not `width` by `height`.

@@ -1,27 +1,27 @@
-//! The browser's window: the bar over the page, the bar following what the
-//! page says it is.
+//! A browser window: the bar, which is its title bar too, over a stack of
+//! pages, one shown at a time. Built here; run by the shell.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use browser::address::{self, Target};
-use browser::{Chrome, chrome};
-use gtk::gio;
+use browser::window_buttons::WindowButtons;
+use browser::{Event, Window, chrome};
+use gtk::gdk;
 use gtk::prelude::*;
-use render::Fonts;
-use webkit::prelude::*;
 
-use crate::{Error, Options, shot, surface, theme};
+use crate::shell::Shell;
+use crate::{Error, Options, input, shot, surface, theme};
 
 /// The window's first size, in GTK's pixels: a laptop's screen, less the
 /// desktop's own bars.
 const DEFAULT_WIDTH: i32 = 1280;
 const DEFAULT_HEIGHT: i32 = 800;
-/// The page shown when none was asked for.
-const BLANK: &str = "about:blank";
+/// The narrowest the window goes: the toolbar's buttons and a field
+/// still fit, as on a phone held upright.
+const MIN_WIDTH: i32 = 400;
 
-/// A window opened on the page `options` name.
+/// A window opened on the pages `options` name, run by its shell.
 ///
 /// # Errors
 ///
@@ -30,74 +30,106 @@ pub fn open(
     application: &gtk::Application,
     options: &Options,
     failure: Rc<Cell<bool>>,
-) -> Result<(), Error> {
-    let chrome = Rc::new(RefCell::new(Chrome::new()?));
-    let dark = Rc::new(Cell::new(false));
-    let bar = bar(Rc::clone(&chrome), Rc::clone(&dark));
-    let web = webkit::WebView::new();
-    web.set_vexpand(true);
-    follow(&web, &chrome, &bar);
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    column.append(&bar);
-    column.append(&web);
+) -> Result<Rc<Shell>, Error> {
+    let core = Window::new(&options.addresses)?;
+    let bar = surface::new(Some(chrome::HEIGHT as i32));
+    bar.set_size_request(MIN_WIDTH, -1);
+    // The bar takes the keyboard when the field asks for it, not when a tab
+    // is clicked: the page keeps it then.
+    bar.set_focusable(true);
+    bar.set_focus_on_click(false);
+    let handle = gtk::WindowHandle::builder().child(&bar).build();
+    let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
     let window = gtk::ApplicationWindow::builder()
         .application(application)
         .title("bek-browser")
         .default_width(DEFAULT_WIDTH)
         .default_height(DEFAULT_HEIGHT)
-        .child(&column)
+        .titlebar(&handle)
+        .child(&stack)
         .build();
-    theme::follow(options.theme, move |is_dark| {
-        dark.set(is_dark);
-        bar.queue_draw();
+    let shot = options.shot.clone().map(|path| shot::Shot::new(path, failure));
+    let shell = Rc::new(Shell {
+        core: RefCell::new(core),
+        window: window.clone(),
+        bar,
+        stack,
+        pages: RefCell::new(HashMap::new()),
+        method: gtk::IMMulticontext::new(),
+        dark: Cell::new(false),
+        shot,
     });
-    if let Some(path) = &options.shot {
-        shot::when_loaded(&web, &column, path.clone(), failure);
+    paint_bar(&shell);
+    input::listen(&shell);
+    follow_window(&shell);
+    follow_theme(&shell, options.theme);
+    shell.start();
+    if let Some(shot) = &shell.shot {
+        shot.begin(&window);
     }
-    web.load_uri(&uri(options.address.as_deref()));
+    if let Some(folder) = &options.shots {
+        shot::on_signal(&window, folder.clone());
+    }
     window.present();
-    Ok(())
+    Ok(shell)
 }
 
-/// The URI an address leads to; the blank page for none.
-fn uri(address: Option<&str>) -> String {
-    match address.map(|text| address::resolve(text, Path::exists)) {
-        None => BLANK.to_owned(),
-        Some(Target::Uri(uri)) => uri,
-        Some(Target::File(path)) => gio::File::for_path(path).uri().into(),
-    }
+/// The bar drawn by the core, in the theme the window follows; the input
+/// method told where the caret is drawn, to put its choices beside it.
+fn paint_bar(shell: &Rc<Shell>) {
+    let told = Rc::downgrade(shell);
+    surface::paint(
+        &shell.bar,
+        Box::new(move |canvas| {
+            let Some(shell) = told.upgrade() else {
+                return;
+            };
+            let mut core = shell.core.borrow_mut();
+            core.draw(canvas, shell.dark.get());
+            if let Some(caret) = core.caret_area() {
+                let area = gdk::Rectangle::new(
+                    caret.x as i32,
+                    caret.y as i32,
+                    caret.width.ceil() as i32,
+                    caret.height.ceil() as i32,
+                );
+                shell.method.set_cursor_location(&area);
+            }
+        }),
+    );
 }
 
-/// The bar, as wide as the window and as high as its page says, in the
-/// theme `dark` says.
-fn bar(chrome: Rc<RefCell<Chrome>>, dark: Rc<Cell<bool>>) -> gtk::DrawingArea {
-    let mut fonts = Fonts::new();
-    let paint = move |canvas: &mut render::Canvas| {
-        chrome.borrow_mut().draw(canvas, &mut fonts, dark.get());
+/// The core told when the window is maximized or restored, and where the
+/// desktop puts the window's buttons.
+fn follow_window(shell: &Rc<Shell>) {
+    let told = Rc::downgrade(shell);
+    shell.window.connect_maximized_notify(move |window| {
+        if let Some(shell) = told.upgrade() {
+            shell.send(Event::Maximized(window.is_maximized()));
+        }
+    });
+    let Some(settings) = gtk::Settings::default() else {
+        return;
     };
-    surface::new(Some(chrome::HEIGHT as i32), Box::new(paint))
+    let told = Rc::downgrade(shell);
+    let layout = move |settings: &gtk::Settings| {
+        let layout = settings.gtk_decoration_layout().map(String::from);
+        let buttons = layout.map_or_else(WindowButtons::default, |l| WindowButtons::parse(&l));
+        if let Some(shell) = told.upgrade() {
+            shell.send(Event::WindowButtons(buttons));
+        }
+    };
+    layout(&settings);
+    settings.connect_gtk_decoration_layout_notify(layout);
 }
 
-/// The bar shows the page's title (its address while it has none) and its
-/// address, as they change.
-fn follow(web: &webkit::WebView, chrome: &Rc<RefCell<Chrome>>, bar: &gtk::DrawingArea) {
-    let (shown, area) = (Rc::clone(chrome), bar.clone());
-    web.connect_title_notify(move |web| {
-        let title = web.title().filter(|title| !title.is_empty()).or_else(|| web.uri());
-        said(shown.borrow_mut().show_title(&title.unwrap_or_default()));
-        area.queue_draw();
+/// The bar drawn again in the theme the desktop (or `--theme`) says.
+fn follow_theme(shell: &Rc<Shell>, chosen: theme::Theme) {
+    let told = Rc::downgrade(shell);
+    theme::follow(chosen, move |dark| {
+        if let Some(shell) = told.upgrade() {
+            shell.dark.set(dark);
+            shell.bar.queue_draw();
+        }
     });
-    let (shown, area) = (Rc::clone(chrome), bar.clone());
-    web.connect_uri_notify(move |web| {
-        said(shown.borrow_mut().show_address(&web.uri().unwrap_or_default()));
-        area.queue_draw();
-    });
-}
-
-/// A change the bar could not show, said where a developer sees it: the
-/// page goes on regardless.
-fn said(result: Result<(), chrome::Error>) {
-    if let Err(error) = result {
-        eprintln!("bek-browser: {error}");
-    }
 }

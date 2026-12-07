@@ -1,16 +1,22 @@
-/* The browser's bar: a row of tabs over a row of buttons and the address.
-   Its colours follow Bek UI's tokens; the row of tabs sits a step darker
-   than the tab in front, which joins the toolbar below it. */
+/* The browser's bar: a strip of tabs, which is also the window's title bar,
+   over a toolbar of buttons and the address. Its colours follow Bek UI's
+   tokens; the strip sits a step darker than the tab in front, which joins
+   the toolbar below it. */
 
 :root {
   --bar-ground: #e7e9ee; --bar: #ffffff; --field: #f0f1f5;
   --on-bar: #1d1b20; --on-bar-muted: #6b6b73; --hairline: #d9dbe1;
+  --hover: rgba(0, 0, 0, 0.06); --press: rgba(0, 0, 0, 0.12);
+  --accent: #2f80ed; --selection: rgba(47, 128, 237, 0.28);
+  --close-hover: #e5484d;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --bar-ground: #121217; --bar: #24242b; --field: #18181e;
     --on-bar: #f2f2f5; --on-bar-muted: #9a9aa3; --hairline: #2f2f37;
+    --hover: rgba(255, 255, 255, 0.08); --press: rgba(255, 255, 255, 0.14);
+    --accent: #5b9cf5; --selection: rgba(91, 156, 245, 0.35);
   }
 }
 
@@ -19,30 +25,54 @@
   background: var(--bar-ground); color: var(--on-bar);
 }
 
-.tabs {
-  display: flex; flex-direction: row; align-items: flex-end; gap: 4px;
-  height: 40px; padding: 0 8px; box-sizing: border-box;
+/* The strip: tabs share its width, shrinking as more open; what is left
+   of it (the grip) drags the window. */
+.strip {
+  display: flex; flex-direction: row; align-items: flex-end;
+  height: 40px; padding: 0 0 0 8px; box-sizing: border-box;
 }
+.tabs { display: flex; flex-direction: row; align-items: flex-end; gap: 2px; min-width: 0; }
+.grip { flex: 1; align-self: stretch; }
 
 .tab {
   display: flex; flex-direction: row; align-items: center; gap: 8px;
-  width: 240px; height: 34px; padding: 0 8px 0 12px; box-sizing: border-box;
-  border-radius: 10px 10px 0 0;
+  width: 240px; flex-shrink: 1; min-width: 56px; height: 34px; padding: 0 6px 0 12px;
+  box-sizing: border-box; border-radius: 10px 10px 0 0; cursor: default;
 }
+.tab:hover { background: var(--hover); }
 .tab.current { background: var(--bar); }
 .tab .favicon { font-size: 16px; color: var(--on-bar-muted); }
 .tab .title {
-  flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden;
+  flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tab .close {
-  font-size: 16px; width: 22px; height: 22px; line-height: 22px;
-  text-align: center; border-radius: 11px; color: var(--on-bar-muted);
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 11px; color: var(--on-bar-muted);
 }
+.tab .close x-icon { font-size: 16px; }
+.tab .close:hover { background: var(--hover); color: var(--on-bar); }
 
 .new-tab {
-  font-size: 20px; width: 30px; height: 30px; line-height: 30px;
-  margin-bottom: 2px; text-align: center; border-radius: 15px;
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; margin: 0 0 3px 4px; border-radius: 15px;
   color: var(--on-bar-muted);
+}
+.new-tab x-icon { font-size: 20px; }
+.new-tab:hover { background: var(--hover); color: var(--on-bar); }
+
+/* The window's buttons, where the desktop puts them. */
+.window-buttons { display: flex; flex-direction: row; align-self: stretch; }
+.window-button {
+  display: flex; align-items: center; justify-content: center;
+  width: 46px; color: var(--on-bar);
+}
+.window-button x-icon { font-size: 18px; }
+.window-button:hover { background: var(--hover); }
+.window-button:active { background: var(--press); }
+.window-button.close:hover { background: var(--close-hover); color: #ffffff; }
+.window-button .square {
+  width: 10px; height: 10px; border: 1.5px solid var(--on-bar); border-radius: 2px;
 }
 
 .toolbar {
@@ -52,14 +82,31 @@
 }
 
 .button {
-  font-size: 20px; width: 34px; height: 34px; line-height: 34px;
-  text-align: center; border-radius: 17px; color: var(--on-bar);
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 17px; color: var(--on-bar);
 }
+.button x-icon { font-size: 20px; }
+.button:hover { background: var(--hover); }
+.button:active { background: var(--press); }
+.button.disabled { color: var(--on-bar-muted); opacity: 0.45; }
+.button.disabled:hover { background: transparent; }
 
 .address {
   display: flex; flex-direction: row; align-items: center; gap: 8px;
-  flex: 1; height: 34px; margin: 0 6px; padding: 0 14px;
+  flex: 1; min-width: 0; height: 34px; margin: 0 6px; padding: 0 14px;
   box-sizing: border-box; border-radius: 17px; background: var(--field);
+  cursor: text;
 }
-.address .lock { font-size: 15px; color: var(--on-bar-muted); }
-.address .text { flex: 1; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.address:hover { background: var(--hover); }
+.address.focused { background: var(--bar); border: 2px solid var(--accent); padding: 0 12px; }
+.address .security { font-size: 15px; color: var(--on-bar-muted); }
+.line { display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
+/* The text runs as wide as it is; the field shows the part with the caret
+   in it (the bar moves the run along with margin-left). */
+.run { display: flex; flex-direction: row; align-items: center; flex: none; height: 20px; }
+.run span { font-size: 14px; white-space: pre; }
+.run .selected { background: var(--selection); }
+.run .caret { width: 2px; height: 18px; margin: 0 -1px; background: var(--accent); }
+/* What the input method is still composing, underlined at the caret. */
+.run .preedit { text-decoration: underline; }
+.placeholder { font-size: 14px; color: var(--on-bar-muted); white-space: nowrap; }

@@ -2,17 +2,22 @@
 //!
 //! - `cargo xtask check`: formatting, clippy (pedantic, warnings refused)
 //!   and the unit tests; what must pass before a commit.
-//! - `cargo xtask run [address]`: the browser, built and opened.
-//! - `cargo xtask shot [address] [out.png] [theme]`: the browser opened
-//!   under Xvfb on the address (a local test page when none is given), in
-//!   the theme (light when none is given, so shots match on every desktop),
-//!   its window saved as a PNG once the page has loaded.
+//! - `cargo xtask run [address…]`: the browser, built and opened.
+//! - `cargo xtask shot [address,…] [out.png] [theme]`: the browser opened
+//!   under Xvfb, a tab for each address (a local test page when none is
+//!   given), in the theme (light when none is given, so shots match on
+//!   every desktop), its window saved as a PNG once the pages have loaded.
+//! - `cargo xtask try [--theme T] [--open a,b] step…`: the browser driven
+//!   under Xvfb with xdotool's clicks and keys, its window saved between
+//!   the steps (`drive.rs` lists them).
+
+mod drive;
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
+pub(crate) type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
 
 /// The page a shot opens when none is named: local, so it needs no
 /// internet.
@@ -31,6 +36,8 @@ fn main() -> ExitCode {
             Some("check") => check(),
             Some("run") => run(&arguments[1..]),
             Some("shot") => shot(&arguments[1..]),
+            Some("try") => cargo(&["build", "-q", "-p", "bek-browser"])
+                .and_then(|()| drive::run(&arguments[1..])),
             _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme]"
                 .into()),
         };
@@ -56,7 +63,7 @@ fn run(arguments: &[String]) -> Result {
 }
 
 fn shot(arguments: &[String]) -> Result {
-    let address = arguments.first().map_or(TEST_PAGE, String::as_str);
+    let addresses = arguments.first().map_or(TEST_PAGE, String::as_str).split(',');
     let out = PathBuf::from(arguments.get(1).map_or(SHOT, String::as_str));
     let theme = arguments.get(2).map_or(SHOT_THEME, String::as_str);
     cargo(&["build", "-q", "-p", "bek-browser"])?;
@@ -67,7 +74,7 @@ fn shot(arguments: &[String]) -> Result {
         .args(["-a", "-s", &format!("-screen 0 {SCREEN}")])
         .args(["dbus-run-session", "--"])
         .arg(browser)
-        .arg(address)
+        .args(addresses)
         .arg("--shot")
         .arg(&out)
         .args(["--theme", theme])
@@ -88,6 +95,6 @@ fn cargo(arguments: &[&str]) -> Result {
 }
 
 /// The repository: the folder above this crate's.
-fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the repository").into()
 }

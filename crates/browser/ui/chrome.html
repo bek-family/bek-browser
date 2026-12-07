@@ -1,20 +1,43 @@
 <div class="chrome">
-  <div class="tabs">
-    <div class="tab current">
-      <x-icon class="outlined favicon">public</x-icon>
-      <span class="title" id="title"></span>
-      <x-icon class="outlined close">close</x-icon>
+  <div class="strip">
+    <div class="window-buttons" id="buttons-start"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="new-tab" data-control="new-tab" aria-label="New tab">
+      <x-icon class="outlined">add</x-icon>
     </div>
-    <x-icon class="outlined new-tab">add</x-icon>
+    <div class="grip"></div>
+    <div class="window-buttons" id="buttons-end"></div>
   </div>
   <div class="toolbar">
-    <x-icon class="outlined button" id="back">arrow_back</x-icon>
-    <x-icon class="outlined button" id="forward">arrow_forward</x-icon>
-    <x-icon class="outlined button" id="reload">refresh</x-icon>
-    <div class="address">
-      <x-icon class="outlined lock">lock</x-icon>
-      <span class="text" id="address"></span>
+    <div class="button" id="back" data-control="back" aria-label="Back">
+      <x-icon class="outlined">arrow_back</x-icon>
     </div>
-    <x-icon class="outlined button" id="menu">more_vert</x-icon>
+    <div class="button" id="forward" data-control="forward" aria-label="Forward">
+      <x-icon class="outlined">arrow_forward</x-icon>
+    </div>
+    <div class="button" id="reload" data-control="reload" aria-label="Reload">
+      <x-icon class="outlined" id="reload-icon">refresh</x-icon>
+    </div>
+    <div class="address" id="address" data-control="address">
+      <x-icon class="outlined security" id="security">search</x-icon>
+      <div class="line" id="line">
+        <div class="run" id="run"><span id="head"></span><span class="caret" id="caret-start" hidden></span><span class="selected" id="selected"></span><span class="caret" id="caret-end" hidden></span><span class="preedit" id="preedit"></span><span id="tail"></span></div>
+        <span class="placeholder" id="placeholder" hidden>Search or type an address</span>
+      </div>
+    </div>
+  </div>
+  <div hidden id="words">
+    <span id="word-new-tab">New tab</span>
+  </div>
+  <div hidden id="window-buttons">
+    <div class="window-button" data-control="minimize" aria-label="Minimize">
+      <x-icon class="outlined">remove</x-icon>
+    </div>
+    <div class="window-button" data-control="maximize" aria-label="Maximize">
+      <div class="square"></div>
+    </div>
+    <div class="window-button close" data-control="close" aria-label="Close">
+      <x-icon class="outlined">close</x-icon>
+    </div>
   </div>
 </div>

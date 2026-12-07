@@ -1,8 +1,17 @@
-//! The browser apart from any window: its bar, drawn by Bek's own engine
-//! as the phone draws its apps. A platform's window (`crates/linux`) shows
-//! what this crate draws and hands it what a person does.
+//! The browser apart from any window: its tabs, its bar drawn by Bek's
+//! own engine as the phone draws its apps, where an address leads, and
+//! what each key and click does. A platform's window (`crates/linux`)
+//! shows what this crate draws, hands it what a person does and what its
+//! pages say, and carries out what it is told.
 
 pub mod address;
 pub mod chrome;
+pub mod field;
+pub mod input;
+pub mod keys;
+pub mod tabs;
+pub mod window;
+pub mod window_buttons;
 
 pub use chrome::Chrome;
+pub use window::{Effect, Event, News, Outcome, Way, Window};

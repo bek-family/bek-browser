@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B1.**
+**Joriy sprint: B2.**
 
 ## B0 — Poydevor
 
@@ -36,9 +36,31 @@ bilan.
 |---|---|
 | B1-1 | Tablar qatori: ochish, almashish, yopish, sudrab tartiblash |
 | B1-2 | Manzil satri: yozish (IME, kirill, `oʻ`), tanlash, nusxa/qo'yish, Enter; xavfsizlik belgisi |
-| B1-3 | ← → ⟳, menyu; oynani sudrash, yig'ish, kattalashtirish, yopish |
+| B1-3 | ← → ⟳; oynani sudrash, yig'ish, kattalashtirish, yopish (menyu B2-8'ga ko'chdi) |
 | B1-4 | Hover va kursor (bek-page'ga sichqoncha harakati) |
 | B1-5 | Tugmalar: Ctrl+T/W/L/Tab/Shift+Tab, Alt+←/→, F5, Ctrl+R, Ctrl+1…9 |
+
+**Holati (2026-12-07): yopildi.** Panel oynaning sarlavhasi: `WindowHandle`
+ichida, bo'sh joyini bosish oynani sudraydi, ikki marta bosish
+kattalashtiradi; tugmalar tizim aytgan tomonda (`gtk-decoration-layout`).
+Yadro (`browser::Window`) voqea oladi, effekt qaytaradi; GTK qismi
+(`linux::Shell`) faqat bajaradi. Har tab o'z `WebKitWebView`'ida, yashirin
+tab tirik qoladi — B2-1'ning yarmi shu yerda bitdi. Manzil satri o'z
+tahrirlagichi (`field.rs`): kursor, belgilash, so'z bo'yicha yurish,
+nusxa/qo'yish, IME preedit va nomzodlar oynasining joyi. Klaviatura
+yorliqlari boshqa tartibda ham ishlaydi (kirillda Ctrl+T — birinchi
+tartibdagi harf). Sinov: 49 unit test; `cargo xtask try` — brauzer Xvfb'da
+xdotool bilan boshqariladi va har qadamdan keyin rasmga olinadi: yozib
+Enter, ← →, tabni sudrab almashtirish, Ctrl+L/C/T/V, o'rta tugma bilan
+yopish, tab va oyna yopish, hover. Topilmalar: xdotool Xvfb'da ASCII'dan
+boshqa harflarni buzadi (WebKit'ning o'z maydonida ham) — kirill va `oʻ`
+yadro testlarida; GNOME Wayland'da widget snapshot'i bo'sh chiqadi, shot'lar
+X'da olinadi. Menyu B2-8'ga ko'chdi: unga kerakli narsalar (zoom, qidirish,
+chop etish, yuklab olishlar) B2'da paydo bo'ladi.
+
+**Ochiq qolganlar:** oynani sudrash, kattalashtirish va yig'ish oyna
+menejerini talab qiladi (Xvfb'da yo'q) — haqiqiy Wayland ish stolida qo'lda
+tekshiriladi; IME'ni ham.
 
 ## B2 — Web tablar
 
@@ -53,6 +75,7 @@ bilan.
 | B2-5 | Yuklab olishlar: qayerga, jarayon, ochish |
 | B2-6 | Ruxsat so'rovlari: kamera, mikrofon, joylashuv, bildirishnoma — panelda |
 | B2-7 | Xato sahifalari, sertifikat xatosi; F12 — WebKit inspector |
+| B2-8 | Menyu (popover, Bek UI): yangi tab va oyna (Ctrl+N), zoom, qidirish, chop etish, yuklab olishlar |
 
 ## B3 — Native tablar
 

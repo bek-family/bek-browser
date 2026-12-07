@@ -1,6 +1,7 @@
-//! `bek-browser [address] [--shot out.png] [--theme system|light|dark]`:
-//! the browser, opened on the address; with `--shot`, its window saved as
-//! a PNG once the page has loaded, and the browser ended.
+//! `bek-browser [address…] [--theme system|light|dark] [--shot out.png]
+//! [--shots folder]`: the browser, a tab for each address. With `--shot`,
+//! its window saved as a PNG once the pages have loaded, and the browser
+//! ended; with `--shots`, saved into the folder each time SIGUSR1 comes.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,7 +11,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(error) => {
             eprintln!(
-                "bek-browser: {error}\nusage: bek-browser [address] [--shot out.png] [--theme system|light|dark]"
+                "bek-browser: {error}\nusage: bek-browser [address…] [--theme system|light|dark] [--shot out.png] [--shots folder]"
             );
             return ExitCode::FAILURE;
         }
@@ -27,13 +28,16 @@ fn options(mut arguments: impl Iterator<Item = String>) -> Result<linux::Options
                 let path = arguments.next().ok_or("--shot names the PNG to save")?;
                 options.shot = Some(PathBuf::from(path));
             }
+            "--shots" => {
+                let folder = arguments.next().ok_or("--shots names the folder to save into")?;
+                options.shots = Some(PathBuf::from(folder));
+            }
             "--theme" => {
                 let name = arguments.next().ok_or("--theme is system, light or dark")?;
                 options.theme = linux::Theme::named(&name).ok_or(format!("no theme {name}"))?;
             }
             flag if flag.starts_with("--") => return Err(format!("no option {flag}")),
-            _ if options.address.is_some() => return Err("one address at a time".into()),
-            _ => options.address = Some(argument),
+            _ => options.addresses.push(argument),
         }
     }
     Ok(options)
@@ -48,9 +52,9 @@ mod tests {
     }
 
     #[test]
-    fn an_address_a_shot_and_a_theme_are_read_in_any_order() {
-        let options = parsed(&["--theme", "dark", "example.com", "--shot", "out.png"]).unwrap();
-        assert_eq!(options.address.as_deref(), Some("example.com"));
+    fn addresses_a_shot_and_a_theme_are_read_in_any_order() {
+        let options = parsed(&["--theme", "dark", "a.com", "--shot", "out.png", "b.com"]).unwrap();
+        assert_eq!(options.addresses, ["a.com", "b.com"]);
         assert_eq!(options.shot, Some(PathBuf::from("out.png")));
         assert_eq!(options.theme, linux::Theme::Dark);
     }
@@ -59,7 +63,6 @@ mod tests {
     fn a_wrong_option_is_said_not_guessed() {
         assert!(parsed(&["--shot"]).unwrap_err().contains("--shot"));
         assert!(parsed(&["--theme", "blue"]).unwrap_err().contains("blue"));
-        assert!(parsed(&["a.com", "b.com"]).is_err());
         assert!(parsed(&["--zoom"]).unwrap_err().contains("--zoom"));
     }
 }

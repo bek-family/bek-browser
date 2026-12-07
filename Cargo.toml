@@ -18,6 +18,8 @@ render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk"
 # Linux: the window, and WebKit for the web.
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_20"] }
 webkit = { package = "webkit6", version = "0.6.1", features = ["v2_50"] }
+# A signal as a GLib source: `--shots` saves the window on SIGUSR1.
+glib-unix = "0.22.8"
 thiserror = "2"
 
 [workspace.lints.rust]

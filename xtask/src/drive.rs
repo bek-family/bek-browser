@@ -1,0 +1,206 @@
+//! `cargo xtask try [--theme T] [--open a,b] step…`: the browser driven
+//! under Xvfb as a person drives it — xdotool's clicks, drags and keys,
+//! through X like a mouse and a keyboard — its window saved between the
+//! steps. Places are in the shots' pixels: the bar's top left is 0 0
+//! (the browser says where that is in its window, past the frame).
+//!
+//! Steps: `click X Y`, `middle X Y`, `double X Y`, `move X Y`,
+//! `drag X Y TO_X TO_Y`, `key COMBO…` (xdotool's names: `ctrl+t`,
+//! `Return`, `alt+Left`), `type TEXT`, `wait MS`, `shot NAME` (into
+//! `target/try/NAME.png`).
+//!
+//! xdotool types what the keyboard has no key for by remapping a key for
+//! a moment, which Xvfb's clients do not always see in time: letters
+//! beyond ASCII come out wrong in WebKit's own fields as in the bar's. Type
+//! ASCII here; the bar's handling of other letters is the core's tests'.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use crate::{Result, root};
+
+/// The screen Xvfb gives the browser.
+const SCREEN: &str = "1440x900x24";
+/// How long the browser has to open its window and load local pages.
+const START: Duration = Duration::from_secs(3);
+/// How long a step's effect has to reach the window.
+const SETTLE: Duration = Duration::from_millis(250);
+/// How long a shot may take to be written.
+const SHOT: Duration = Duration::from_secs(10);
+
+/// The display, the browser on it, and where its shots go.
+struct Session {
+    xvfb: Child,
+    bus: Child,
+    display: String,
+    window: String,
+    pid: String,
+    /// Where the bar's top left is in the window.
+    origin: (f32, f32),
+    raw: PathBuf,
+    out: PathBuf,
+    taken: usize,
+}
+
+pub fn run(arguments: &[String]) -> Result {
+    let (options, steps) = split(arguments);
+    let mut session = Session::start(&options)?;
+    let result = steps.iter().try_for_each(|step| session.step(step));
+    session.end();
+    result
+}
+
+/// The browser's own arguments (`--theme`, and `--open`'s addresses), and
+/// the steps.
+fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut options = Vec::new();
+    let mut rest = arguments.iter();
+    let mut steps = Vec::new();
+    while let Some(argument) = rest.next() {
+        match argument.as_str() {
+            "--theme" => {
+                options.extend(["--theme".to_owned(), rest.next().cloned().unwrap_or_default()]);
+            }
+            "--open" => {
+                options.extend(rest.next().iter().flat_map(|a| a.split(',')).map(str::to_owned));
+            }
+            _ => steps.push(argument.clone()),
+        }
+    }
+    (options, steps)
+}
+
+impl Session {
+    fn start(options: &[String]) -> Result<Self> {
+        let display = free_display();
+        let xvfb = Command::new("Xvfb")
+            .args([display.as_str(), "-screen", "0", SCREEN, "-nolisten", "tcp"])
+            .stderr(Stdio::null())
+            .spawn()?;
+        let out = root().join("target/try");
+        let raw = out.join("raw");
+        let _ = std::fs::remove_dir_all(&raw);
+        std::fs::create_dir_all(&raw)?;
+        wait_for(&Path::new("/tmp/.X11-unix").join(format!("X{}", &display[1..])), START)?;
+        let bus = Command::new("dbus-run-session")
+            .arg("--")
+            .arg(root().join("target/debug/bek-browser"))
+            .args(options)
+            .arg("--shots")
+            .arg(&raw)
+            .env("DISPLAY", &display)
+            .env("GDK_BACKEND", "x11")
+            .stderr(Stdio::null())
+            .spawn()?;
+        let window =
+            xdotool(&display, &["search", "--sync", "--onlyvisible", "--name", "^bek-browser$"])?;
+        let window = window.lines().next().unwrap_or_default().to_owned();
+        let pid = xdotool(&display, &["getwindowpid", &window])?.trim().to_owned();
+        wait_for(&raw.join("origin"), START)?;
+        let origin = std::fs::read_to_string(raw.join("origin"))?;
+        let (x, y) = origin.split_once(' ').ok_or("the browser said no origin")?;
+        let origin = (x.trim().parse()?, y.trim().parse()?);
+        sleep(START);
+        Ok(Self { xvfb, bus, display, window, pid, origin, raw, out, taken: 0 })
+    }
+
+    fn step(&mut self, step: &str) -> Result {
+        let words: Vec<&str> = step.split_whitespace().collect();
+        let (verb, rest) = words.split_first().ok_or("an empty step")?;
+        match (*verb, rest) {
+            ("click", [x, y]) => self.mouse(place(x, y)?, &["click", "1"]),
+            ("middle", [x, y]) => self.mouse(place(x, y)?, &["click", "2"]),
+            ("double", [x, y]) => self.mouse(place(x, y)?, &["click", "--repeat", "2", "1"]),
+            ("move", [x, y]) => self.mouse(place(x, y)?, &[]),
+            ("drag", [x, y, to_x, to_y]) => self.drag(place(x, y)?, place(to_x, to_y)?),
+            ("key", combos) => self.xdo(&[&["key", "--delay", "60"], combos].concat()),
+            ("type", _) => self.xdo(&["type", "--delay", "40", step["type ".len()..].trim()]),
+            ("wait", [ms]) => {
+                sleep(Duration::from_millis(ms.parse()?));
+                Ok(())
+            }
+            ("shot", [name]) => self.shot(name),
+            _ => Err(format!("no step {step:?}").into()),
+        }
+    }
+
+    /// The pointer moved to `at` (in the shots' pixels), then `then`.
+    fn mouse(&self, at: (f32, f32), then: &[&str]) -> Result {
+        let x = format!("{:.0}", at.0 + self.origin.0);
+        let y = format!("{:.0}", at.1 + self.origin.1);
+        self.xdo(&[&["mousemove", "--window", &self.window, &x, &y], then].concat())
+    }
+
+    fn drag(&self, from: (f32, f32), to: (f32, f32)) -> Result {
+        self.mouse(from, &["mousedown", "1"])?;
+        // In steps, as a hand moves, so that each move is seen.
+        for step in 1..=8 {
+            let along = step as f32 / 8.0;
+            let at = (from.0 + (to.0 - from.0) * along, from.1 + (to.1 - from.1) * along);
+            self.mouse(at, &[])?;
+        }
+        self.xdo(&["mouseup", "1"])
+    }
+
+    fn xdo(&self, arguments: &[&str]) -> Result {
+        xdotool(&self.display, arguments)?;
+        sleep(SETTLE);
+        Ok(())
+    }
+
+    /// The window saved by the browser, on SIGUSR1, as `NAME.png`.
+    fn shot(&mut self, name: &str) -> Result {
+        self.taken += 1;
+        let status = Command::new("kill").args(["-USR1", &self.pid]).status()?;
+        if !status.success() {
+            return Err("the browser is gone".into());
+        }
+        let raw = self.raw.join(format!("{}.png", self.taken));
+        wait_for(&raw, SHOT)?;
+        let out = self.out.join(format!("{name}.png"));
+        std::fs::rename(&raw, &out)?;
+        println!("{}", out.display());
+        Ok(())
+    }
+
+    fn end(mut self) {
+        let _ = Command::new("kill").arg(&self.pid).status();
+        let _ = self.bus.wait();
+        let _ = self.xvfb.kill();
+        let _ = self.xvfb.wait();
+    }
+}
+
+/// A place a step names.
+fn place(x: &str, y: &str) -> Result<(f32, f32)> {
+    Ok((x.parse()?, y.parse()?))
+}
+
+/// An X display no server holds.
+fn free_display() -> String {
+    let number =
+        (90..200).find(|n| !Path::new(&format!("/tmp/.X11-unix/X{n}")).exists()).unwrap_or(99);
+    format!(":{number}")
+}
+
+fn xdotool(display: &str, arguments: &[&str]) -> Result<String> {
+    let output = Command::new("xdotool").args(arguments).env("DISPLAY", display).output()?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("xdotool {}: {error}", arguments.join(" ")).into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn wait_for(path: &Path, within: Duration) -> Result {
+    let started = Instant::now();
+    while !path.exists() {
+        if started.elapsed() > within {
+            return Err(format!("{} did not come", path.display()).into());
+        }
+        sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}

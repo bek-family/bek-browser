@@ -1,0 +1,266 @@
+use super::*;
+use crate::chrome::HEIGHT;
+use crate::input::{Button, Cursor};
+
+/// No file exists: what is typed is a site or a search.
+fn no_files(_: &Path) -> bool {
+    false
+}
+
+fn window(address: Option<&str>) -> Window {
+    let addresses: Vec<String> = address.into_iter().map(str::to_owned).collect();
+    let mut window = Window::with_files(&addresses, no_files).unwrap();
+    window.start();
+    drawn(&mut window);
+    window
+}
+
+/// The bar drawn as a window 1200 pixels wide shows it, so that the mouse
+/// finds its controls where they are drawn.
+fn drawn(window: &mut Window) {
+    window.draw(&mut Canvas::new(1200, HEIGHT as u32), false);
+}
+
+fn press(window: &mut Window, button: Button, at: (f32, f32)) -> Outcome {
+    let action = Pointer::Press { button, clicks: 1 };
+    window.handle(Event::Pointer { action, at, modifiers: Modifiers::NONE })
+}
+
+fn click(window: &mut Window, at: (f32, f32)) -> Vec<Effect> {
+    let mut effects = press(window, Button::Primary, at).effects;
+    let release = Pointer::Release { button: Button::Primary };
+    effects.extend(
+        window.handle(Event::Pointer { action: release, at, modifiers: Modifiers::NONE }).effects,
+    );
+    drawn(window);
+    effects
+}
+
+fn shortcut(window: &mut Window, key: Key, modifiers: Modifiers) -> Outcome {
+    let outcome = window.handle(Event::Shortcut { key, modifiers });
+    drawn(window);
+    outcome
+}
+
+fn key(window: &mut Window, key: Key) -> Vec<Effect> {
+    window.handle(Event::Key { key, modifiers: Modifiers::NONE }).effects
+}
+
+/// Where the tab `place` is on the strip: its middle, and its close
+/// button.
+fn tab_at(window: &Window, place: usize) -> ((f32, f32), (f32, f32)) {
+    let (_, left, right) = window.chrome.tab_spans()[place];
+    ((f32::midpoint(left, right) - 20.0, 20.0), (right - 16.0, 22.0))
+}
+
+#[test]
+fn a_blank_window_starts_with_the_field_ready() {
+    let mut window = Window::with_files(&[], no_files).unwrap();
+    let blank = BLANK.to_owned();
+    let effects = window.start();
+    assert_eq!(
+        effects,
+        [Effect::Open { tab: TabId(1), uri: blank }, Effect::Show(TabId(1)), Effect::FocusBar]
+    );
+    assert_eq!(window.editing().map(Field::text), Some(""));
+}
+
+#[test]
+fn a_window_on_an_address_starts_on_its_page() {
+    let mut window = Window::with_files(&["bek.uz".into()], no_files).unwrap();
+    let uri = "https://bek.uz".to_owned();
+    let start = window.start();
+    assert_eq!(
+        start,
+        [Effect::Open { tab: TabId(1), uri }, Effect::Show(TabId(1)), Effect::FocusPage(TabId(1))]
+    );
+    assert!(window.editing().is_none());
+}
+
+#[test]
+fn each_address_opens_a_tab_in_order_the_first_in_front() {
+    let addresses = ["a.com".to_owned(), "b.com".to_owned()];
+    let mut window = Window::with_files(&addresses, no_files).unwrap();
+    let effects = window.start();
+    let (a, b) = ("https://a.com".to_owned(), "https://b.com".to_owned());
+    let shown = [Effect::Show(TabId(1)), Effect::FocusPage(TabId(1))];
+    assert_eq!(
+        effects[..2],
+        [Effect::Open { tab: TabId(1), uri: a }, Effect::Open { tab: TabId(2), uri: b }]
+    );
+    assert_eq!(effects[2..], shown);
+}
+
+#[test]
+fn what_is_typed_is_loaded_on_enter_and_the_page_gets_the_keyboard() {
+    let mut window = window(None);
+    window.handle(Event::Text("bek.uz".into()));
+    let uri = "https://bek.uz".to_owned();
+    assert_eq!(
+        key(&mut window, Key::Enter),
+        [Effect::Load { tab: TabId(1), uri: uri.clone() }, Effect::FocusPage(TabId(1))]
+    );
+    assert_eq!(window.tabs().current().address, uri);
+    assert!(window.editing().is_none());
+}
+
+#[test]
+fn escape_gives_up_what_was_typed() {
+    let mut window = window(Some("https://example.com/"));
+    shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
+    window.handle(Event::Text("typed".into()));
+    assert_eq!(key(&mut window, Key::Escape), [Effect::FocusPage(TabId(1))]);
+    assert!(window.outline().join("\n").contains("https://example.com/"));
+}
+
+#[test]
+fn ctrl_t_opens_a_tab_and_ctrl_w_closes_it_then_the_window() {
+    let mut window = window(Some("https://example.com/"));
+    let opened = shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    let (tab, blank) = (TabId(2), BLANK.to_owned());
+    assert_eq!(
+        opened.effects,
+        [Effect::Open { tab, uri: blank }, Effect::Show(tab), Effect::FocusBar]
+    );
+    let closed = shortcut(&mut window, Key::Character('w'), Modifiers::CONTROL).effects;
+    assert_eq!(closed, [Effect::Close(tab), Effect::Show(TabId(1)), Effect::FocusPage(TabId(1))]);
+    let last = shortcut(&mut window, Key::Character('w'), Modifiers::CONTROL).effects;
+    assert_eq!(last, [Effect::Window(WindowButton::Close)]);
+}
+
+#[test]
+fn a_shortcut_that_is_not_one_goes_on_to_the_page() {
+    let mut window = window(Some("https://example.com/"));
+    assert!(!shortcut(&mut window, Key::Character('c'), Modifiers::CONTROL).handled);
+    let left = window.handle(Event::Key { key: Key::Left, modifiers: Modifiers::NONE });
+    assert!(!left.handled, "the field is not being edited");
+}
+
+#[test]
+fn tabs_are_stepped_through_and_picked_by_number() {
+    let mut window = window(Some("a.com"));
+    shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    let next = shortcut(&mut window, Key::Tab, Modifiers::CONTROL).effects;
+    assert_eq!(next, [Effect::Show(TabId(1)), Effect::FocusPage(TabId(1))]);
+    assert_eq!(shortcut(&mut window, Key::Character('5'), Modifiers::CONTROL).effects, []);
+    let last = shortcut(&mut window, Key::Character('9'), Modifiers::CONTROL).effects;
+    assert_eq!(last[0], Effect::Show(TabId(2)));
+}
+
+#[test]
+fn back_goes_only_once_the_page_says_it_can() {
+    let mut window = window(Some("a.com"));
+    assert_eq!(shortcut(&mut window, Key::Left, Modifiers::ALT).effects, []);
+    let news = News::History { back: true, forward: false };
+    window.handle(Event::Page { tab: TabId(1), news });
+    let back = shortcut(&mut window, Key::Left, Modifiers::ALT).effects;
+    assert_eq!(back, [Effect::Go { tab: TabId(1), way: Way::Back }]);
+}
+
+#[test]
+fn a_click_on_a_tab_shows_it_and_its_cross_closes_it() {
+    let mut window = window(Some("a.com"));
+    shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    let (first, _) = tab_at(&window, 0);
+    assert_eq!(click(&mut window, first), [Effect::Show(TabId(1)), Effect::FocusPage(TabId(1))]);
+    let (_, cross) = tab_at(&window, 1);
+    assert_eq!(click(&mut window, cross), [Effect::Close(TabId(2))]);
+    assert_eq!(window.tabs().all().len(), 1);
+}
+
+#[test]
+fn a_middle_click_on_a_tab_closes_it() {
+    let mut window = window(Some("a.com"));
+    shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    let (second, _) = tab_at(&window, 1);
+    press(&mut window, Button::Middle, second);
+    let release = Pointer::Release { button: Button::Middle };
+    let closed =
+        window.handle(Event::Pointer { action: release, at: second, modifiers: Modifiers::NONE });
+    assert_eq!(closed.effects[0], Effect::Close(TabId(2)));
+}
+
+#[test]
+fn a_tab_dragged_past_another_takes_its_place() {
+    let mut window = window(Some("a.com"));
+    shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    let ((x, y), _) = tab_at(&window, 0);
+    let right = window.chrome.tab_spans()[1].2;
+    press(&mut window, Button::Primary, (x, y));
+    let to = (right - 10.0, y);
+    window.handle(Event::Pointer { action: Pointer::Move, at: to, modifiers: Modifiers::NONE });
+    let order: Vec<u64> = window.tabs().all().iter().map(|tab| tab.id.0).collect();
+    assert_eq!(order, [2, 1]);
+}
+
+#[test]
+fn a_press_on_the_empty_strip_is_left_to_drag_the_window() {
+    let mut window = window(Some("a.com"));
+    assert!(!press(&mut window, Button::Primary, (800.0, 20.0)).handled);
+    assert!(press(&mut window, Button::Primary, (25.0, 62.0)).handled, "Back");
+}
+
+#[test]
+fn a_click_in_the_field_selects_all_then_places_the_caret() {
+    let mut window = window(Some("https://example.com/"));
+    click(&mut window, (600.0, 62.0));
+    assert_eq!(window.editing().map(Field::selected), Some("https://example.com/"));
+    click(&mut window, (600.0, 62.0));
+    let field = window.editing().unwrap();
+    assert_eq!(
+        (field.selected(), field.caret()),
+        ("", field.text().len()),
+        "past the end of the text"
+    );
+}
+
+#[test]
+fn copy_and_paste_go_through_the_clipboard() {
+    let mut window = window(Some("https://example.com/"));
+    shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
+    let copy =
+        window.handle(Event::Key { key: Key::Character('c'), modifiers: Modifiers::CONTROL });
+    assert_eq!(copy.effects, [Effect::Copy("https://example.com/".into())]);
+    let paste =
+        window.handle(Event::Key { key: Key::Character('v'), modifiers: Modifiers::CONTROL });
+    assert_eq!(paste.effects, [Effect::Paste]);
+    window.handle(Event::Pasted("bek.uz".into()));
+    assert_eq!(window.editing().map(Field::text), Some("bek.uz"));
+}
+
+#[test]
+fn what_a_page_says_shows_on_its_tab() {
+    let mut window = window(Some("a.com"));
+    window.handle(Event::Page { tab: TabId(1), news: News::Title("A page".into()) });
+    assert!(window.outline().join("\n").contains("A page"));
+}
+
+#[test]
+fn the_field_shows_a_text_cursor_and_says_when_it_changes() {
+    let mut window = window(Some("a.com"));
+    let over = window.handle(Event::Pointer {
+        action: Pointer::Move,
+        at: (600.0, 62.0),
+        modifiers: Modifiers::NONE,
+    });
+    assert_eq!(over.effects, [Effect::Cursor(Cursor::Text)]);
+    let again = window.handle(Event::Pointer {
+        action: Pointer::Move,
+        at: (601.0, 62.0),
+        modifiers: Modifiers::NONE,
+    });
+    assert_eq!(again.effects, []);
+}
+
+#[test]
+fn what_the_input_method_composes_takes_the_selections_place_until_typed() {
+    let mut window = window(Some("https://example.com/"));
+    shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
+    window.handle(Event::Preedit("o".into()));
+    assert_eq!(window.editing().map(Field::text), Some(""), "the selection gone");
+    assert!(window.outline().join("\n").contains('o'));
+    window.handle(Event::Text("oʻ".into()));
+    assert_eq!(window.editing().map(Field::text), Some("oʻ"));
+    drawn(&mut window);
+    assert!(window.caret_area().is_some());
+}
