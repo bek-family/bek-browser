@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Theme</title>
+<style>
+  body { margin: 0; font: 20px/1.5 sans-serif; padding: 48px; background: #fff; color: #111; }
+  .dark { display: none; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #111; color: #eee; }
+    .light { display: none; }
+    .dark { display: block; }
+  }
+</style>
+</head>
+<body>
+<p class="light">The page sees a light desktop.</p>
+<p class="dark">The page sees a dark desktop.</p>
+</body>
+</html>

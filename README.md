@@ -1,0 +1,75 @@
+# bek-browser
+
+A desktop browser for two kinds of pages: the web as it is, and **Bek apps** —
+WebAssembly components that open from a link like a site, but are drawn by
+the browser's own engine, with no JavaScript, in a sandbox whose every
+permission is declared and granted. Linux first; Windows later.
+
+```
+┌ window ───────────────────────────────────────────────────┐
+│ bar: tabs, address, ← → ⟳ — a page of Bek's own engine    │
+├───────────────────────────────────────────────────────────┤
+│ the page, each tab in its own engine:                      │
+│   https://…            → WebKitGTK                          │
+│   .wasm, bek://, store → wasmtime + bek-dom + bek-render    │
+└───────────────────────────────────────────────────────────┘
+```
+
+The bar is written in markup and CSS (`crates/browser/ui/`) and drawn by the
+same engine that draws Bek apps ([bek-sdk](https://github.com/bek-family/bek-sdk)'s
+`page` and `render`, over [bek-host](https://github.com/bek-family/bek-host)'s
+element tree), so it looks the same on every platform. Apps are written in
+any language that builds a WebAssembly component — Rust, C, Python, C# —
+with bek-sdk's `bek-app`.
+
+## Status
+
+Early. Sprint B0 is done: a GTK 4 window, the bar drawn by Bek's engine over
+a WebKitGTK page, on Wayland and X11, following the desktop's light or dark
+theme. The plan and the sprints are in Uzbek: [`docs/plan.md`](docs/plan.md),
+[`docs/sprints.md`](docs/sprints.md).
+
+| Sprint | What |
+|---|---|
+| B0 | Foundation: the window, the bar, the web view, shots — **done** |
+| B1 | The bar: tabs, the address field, buttons, keys |
+| B2 | Web tabs: titles, icons, downloads, permissions, find, zoom |
+| B3 | Bek app tabs; HiDPI |
+| B4 | The store and the start page |
+| B5 | History, bookmarks, sessions, settings, private windows, blocking |
+| B6 | Packages: `.deb`, Flatpak |
+| B7 | Windows |
+
+## Building
+
+Rust 1.99.1 (`rust-toolchain.toml`), and GTK 4.20+ and WebKitGTK 6.0
+(2.50+) with their development files:
+
+```sh
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev   # Debian, Ubuntu 26.04
+cargo xtask run https://example.com                  # build and open
+cargo xtask check                                    # fmt, clippy, tests
+cargo xtask shot [address] [out.png] [theme]         # under Xvfb, to a PNG
+```
+
+`bek-browser [address] [--theme system|light|dark] [--shot out.png]`: an
+address is a URI, a file, or a host (`example.com` opens over HTTPS). With
+`--shot`, the window is saved as a PNG once the page has loaded, and the
+browser ends; `cargo xtask shot` does that under Xvfb (`xvfb-run`) on a
+local test page, so it needs no internet and shows nothing on the desktop.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/browser` | The browser's logic, apart from any window: the bar, addresses |
+| `crates/linux` | The window on Linux: GTK 4, WebKitGTK |
+| `crates/bek-browser` | The program |
+| `xtask` | `check`, `run`, `shot` |
+| `tests/pages` | Local pages the shots open |
+
+Code style: [`docs/code-style.md`](docs/code-style.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

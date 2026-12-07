@@ -1,0 +1,5 @@
+# Functions stay short (docs/code-style.md).
+too-many-lines-threshold = 40
+too-many-arguments-threshold = 6
+# WebKit names itself in one word, as GTK and WebKitGTK do.
+doc-valid-idents = ["WebKit", "WebKitGTK", ".."]

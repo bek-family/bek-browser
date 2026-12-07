@@ -1,0 +1,65 @@
+/* The browser's bar: a row of tabs over a row of buttons and the address.
+   Its colours follow Bek UI's tokens; the row of tabs sits a step darker
+   than the tab in front, which joins the toolbar below it. */
+
+:root {
+  --bar-ground: #e7e9ee; --bar: #ffffff; --field: #f0f1f5;
+  --on-bar: #1d1b20; --on-bar-muted: #6b6b73; --hairline: #d9dbe1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bar-ground: #121217; --bar: #24242b; --field: #18181e;
+    --on-bar: #f2f2f5; --on-bar-muted: #9a9aa3; --hairline: #2f2f37;
+  }
+}
+
+.chrome {
+  display: flex; flex-direction: column; height: 84px;
+  background: var(--bar-ground); color: var(--on-bar);
+}
+
+.tabs {
+  display: flex; flex-direction: row; align-items: flex-end; gap: 4px;
+  height: 40px; padding: 0 8px; box-sizing: border-box;
+}
+
+.tab {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  width: 240px; height: 34px; padding: 0 8px 0 12px; box-sizing: border-box;
+  border-radius: 10px 10px 0 0;
+}
+.tab.current { background: var(--bar); }
+.tab .favicon { font-size: 16px; color: var(--on-bar-muted); }
+.tab .title {
+  flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden;
+}
+.tab .close {
+  font-size: 16px; width: 22px; height: 22px; line-height: 22px;
+  text-align: center; border-radius: 11px; color: var(--on-bar-muted);
+}
+
+.new-tab {
+  font-size: 20px; width: 30px; height: 30px; line-height: 30px;
+  margin-bottom: 2px; text-align: center; border-radius: 15px;
+  color: var(--on-bar-muted);
+}
+
+.toolbar {
+  display: flex; flex-direction: row; align-items: center; gap: 2px;
+  height: 44px; padding: 0 8px; box-sizing: border-box;
+  background: var(--bar); border-bottom: 1px solid var(--hairline);
+}
+
+.button {
+  font-size: 20px; width: 34px; height: 34px; line-height: 34px;
+  text-align: center; border-radius: 17px; color: var(--on-bar);
+}
+
+.address {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  flex: 1; height: 34px; margin: 0 6px; padding: 0 14px;
+  box-sizing: border-box; border-radius: 17px; background: var(--field);
+}
+.address .lock { font-size: 15px; color: var(--on-bar-muted); }
+.address .text { flex: 1; font-size: 14px; white-space: nowrap; overflow: hidden; }

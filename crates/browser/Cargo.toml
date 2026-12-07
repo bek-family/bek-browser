@@ -1,0 +1,16 @@
+[package]
+name = "browser"
+description = "The browser's logic, apart from any window: its bar, its tabs, where an address leads."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+page.workspace = true
+render.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

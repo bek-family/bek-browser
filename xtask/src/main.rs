@@ -1,0 +1,93 @@
+//! The repository's own commands:
+//!
+//! - `cargo xtask check`: formatting, clippy (pedantic, warnings refused)
+//!   and the unit tests; what must pass before a commit.
+//! - `cargo xtask run [address]`: the browser, built and opened.
+//! - `cargo xtask shot [address] [out.png] [theme]`: the browser opened
+//!   under Xvfb on the address (a local test page when none is given), in
+//!   the theme (light when none is given, so shots match on every desktop),
+//!   its window saved as a PNG once the page has loaded.
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
+
+/// The page a shot opens when none is named: local, so it needs no
+/// internet.
+const TEST_PAGE: &str = "tests/pages/hello.html";
+/// Where a shot is saved when no file is named.
+const SHOT: &str = "target/shot.png";
+/// The theme a shot is taken in when none is named.
+const SHOT_THEME: &str = "light";
+/// The screen Xvfb gives the browser: larger than its window.
+const SCREEN: &str = "1440x900x24";
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let result =
+        match arguments.first().map(String::as_str) {
+            Some("check") => check(),
+            Some("run") => run(&arguments[1..]),
+            Some("shot") => shot(&arguments[1..]),
+            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme]"
+                .into()),
+        };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("xtask: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn check() -> Result {
+    cargo(&["fmt", "--all", "--check"])?;
+    cargo(&["clippy", "--workspace", "--all-targets", "-q", "--", "-D", "warnings"])?;
+    cargo(&["test", "--workspace", "-q"])
+}
+
+fn run(arguments: &[String]) -> Result {
+    let mut command = vec!["run", "-q", "-p", "bek-browser", "--"];
+    command.extend(arguments.iter().map(String::as_str));
+    cargo(&command)
+}
+
+fn shot(arguments: &[String]) -> Result {
+    let address = arguments.first().map_or(TEST_PAGE, String::as_str);
+    let out = PathBuf::from(arguments.get(1).map_or(SHOT, String::as_str));
+    let theme = arguments.get(2).map_or(SHOT_THEME, String::as_str);
+    cargo(&["build", "-q", "-p", "bek-browser"])?;
+    let browser = root().join("target/debug/bek-browser");
+    // A display of its own, and a session bus of its own, so a shot neither
+    // shows on the desktop nor reaches a browser already running there.
+    let status = Command::new("xvfb-run")
+        .args(["-a", "-s", &format!("-screen 0 {SCREEN}")])
+        .args(["dbus-run-session", "--"])
+        .arg(browser)
+        .arg(address)
+        .arg("--shot")
+        .arg(&out)
+        .args(["--theme", theme])
+        .env("GDK_BACKEND", "x11")
+        .status()
+        .map_err(|error| format!("xvfb-run: {error} (Xvfb is in the xvfb package)"))?;
+    if !status.success() {
+        return Err(format!("the browser ended with {status}").into());
+    }
+    println!("{}", out.display());
+    Ok(())
+}
+
+/// `cargo` run with `arguments` in the repository.
+fn cargo(arguments: &[&str]) -> Result {
+    let status = Command::new(env!("CARGO")).args(arguments).current_dir(root()).status()?;
+    if status.success() { Ok(()) } else { Err(format!("cargo {}: {status}", arguments[0]).into()) }
+}
+
+/// The repository: the folder above this crate's.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the repository").into()
+}
