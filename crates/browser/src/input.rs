@@ -17,9 +17,11 @@ pub enum Key {
     Tab,
     PageUp,
     PageDown,
+    F3,
     F4,
     F5,
     F6,
+    F12,
 }
 
 /// The modifier keys held with a key or a click.

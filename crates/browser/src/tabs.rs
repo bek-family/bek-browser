@@ -8,20 +8,59 @@ use crate::address;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TabId(pub u64);
 
+/// The zoom a page starts at, in percent.
+pub const NORMAL_ZOOM: u16 = 100;
+
+/// A picture as the platform's window hands it over: straight RGBA, a row
+/// after another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Which ways a page can go through what it has shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    pub back: bool,
+    pub forward: bool,
+}
+
 /// What a tab's page has said about itself.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tab {
     pub id: TabId,
     pub title: String,
     pub address: String,
     pub loading: bool,
-    pub can_back: bool,
-    pub can_forward: bool,
+    /// How far it has loaded, in percent, while it loads.
+    pub progress: u8,
+    pub history: History,
+    /// The site's icon, and a number that changes each time it does.
+    pub icon: Option<Picture>,
+    pub icon_serial: u64,
+    /// How large the page is drawn, in percent.
+    pub zoom: u16,
+    /// Whether its connection's certificate is trusted; false once one
+    /// was opened anyway.
+    pub trusted: bool,
 }
 
 impl Tab {
     fn new(id: TabId, address: &str) -> Self {
-        Self { id, address: address.to_owned(), ..Self::default() }
+        Self {
+            id,
+            title: String::new(),
+            address: address.to_owned(),
+            loading: false,
+            progress: 0,
+            history: History::default(),
+            icon: None,
+            icon_serial: 0,
+            zoom: NORMAL_ZOOM,
+            trusted: true,
+        }
     }
 
     /// What its tab says: its title, else its address while it has none;
@@ -57,10 +96,21 @@ impl Tabs {
     /// A new tab showing `address`, just after the one in front, and put in
     /// front.
     pub fn open(&mut self, address: &str) -> TabId {
+        self.open_after(self.current().id, address, true)
+    }
+
+    /// A new tab showing `address`, just after the tab `after` (a page's
+    /// link opened in a tab of its own), put in front when `front`.
+    pub fn open_after(&mut self, after: TabId, address: &str, front: bool) -> TabId {
         let id = TabId(self.next);
         self.next += 1;
-        self.current += 1;
-        self.list.insert(self.current, Tab::new(id, address));
+        let place = self.place(after).map_or(self.list.len(), |place| place + 1);
+        self.list.insert(place, Tab::new(id, address));
+        if front {
+            self.current = place;
+        } else if place <= self.current {
+            self.current += 1;
+        }
         id
     }
 
@@ -152,6 +202,19 @@ mod tests {
         let c = tabs.open("c");
         assert_eq!(ids(&tabs), [1, c.0, b.0]);
         assert_eq!(tabs.current().address, "c");
+    }
+
+    #[test]
+    fn a_link_opens_behind_just_after_its_page() {
+        let mut tabs = Tabs::new("a");
+        let b = tabs.open("b");
+        tabs.select(TabId(1));
+        let c = tabs.open_after(TabId(1), "c", false);
+        assert_eq!(ids(&tabs), [1, c.0, b.0]);
+        assert_eq!(tabs.current().id, TabId(1), "the page stays in front");
+        tabs.select(b);
+        tabs.open_after(TabId(1), "d", false);
+        assert_eq!(tabs.current().id, b, "a tab opened before it keeps it in front");
     }
 
     #[test]

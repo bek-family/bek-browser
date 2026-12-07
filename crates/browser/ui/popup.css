@@ -1,0 +1,45 @@
+/* A popup of the browser's own — its menu, its downloads — hanging below
+   the button that opened it, on a card of its own. */
+
+.popup {
+  display: flex; flex-direction: column; width: 300px; padding: 6px 0;
+  box-sizing: border-box; border-radius: 12px; background: var(--popup);
+  color: var(--on-bar);
+}
+.separator { height: 1px; margin: 6px 0; background: var(--hairline); }
+
+.item {
+  display: flex; flex-direction: row; align-items: center; gap: 12px;
+  height: 36px; padding: 0 14px; box-sizing: border-box;
+}
+.item:hover { background: var(--hover); }
+.item:active { background: var(--press); }
+.item x-icon { font-size: 20px; color: var(--on-bar-muted); }
+.item .label { flex: 1; font-size: 14px; }
+.item .keys { font-size: 12px; color: var(--on-bar-muted); }
+.zoom:hover { background: transparent; }
+.zoom .level { min-width: 48px; font-size: 13px; text-align: center; }
+.step {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 15px;
+}
+.step:hover { background: var(--hover); }
+.step:active { background: var(--press); }
+.step x-icon { font-size: 18px; color: var(--on-bar); }
+
+.heading { padding: 8px 16px 6px; font-size: 14px; font-weight: 600; }
+.list { display: flex; flex-direction: column; }
+.empty { padding: 10px 16px 14px; font-size: 13px; color: var(--on-bar-muted); }
+.download {
+  display: flex; flex-direction: row; align-items: center; gap: 12px;
+  min-height: 52px; padding: 6px 10px 6px 16px; box-sizing: border-box;
+}
+.download:hover { background: var(--hover); }
+.download .kind { font-size: 22px; color: var(--accent); }
+.download .what { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.download .name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.download .status { font-size: 12px; color: var(--on-bar-muted); }
+.download .bar { height: 3px; border-radius: 2px; background: var(--hairline); }
+.download .bar .done { height: 3px; border-radius: 2px; background: var(--accent); }
+.download.finished .bar { display: none; }
+.download.failed .status { color: var(--danger); }

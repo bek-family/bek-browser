@@ -179,9 +179,11 @@ fn key(keyval: gdk::Key) -> Option<Key> {
         gdk::Key::Tab | gdk::Key::ISO_Left_Tab => Key::Tab,
         gdk::Key::Page_Up => Key::PageUp,
         gdk::Key::Page_Down => Key::PageDown,
+        gdk::Key::F3 => Key::F3,
         gdk::Key::F4 => Key::F4,
         gdk::Key::F5 => Key::F5,
         gdk::Key::F6 => Key::F6,
+        gdk::Key::F12 => Key::F12,
         other => Key::Character(other.to_lower().to_unicode()?),
     };
     Some(key)

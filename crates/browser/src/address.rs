@@ -14,6 +14,8 @@ pub enum Security {
     Secure,
     /// Over plain HTTP: anyone on the way can read and change it.
     Insecure,
+    /// Over HTTPS, but with a certificate that is not trusted.
+    Untrusted,
     /// A file of this computer.
     Local,
     /// The browser's own: a blank page, or nothing yet.

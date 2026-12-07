@@ -1,0 +1,231 @@
+//! A popup of the browser's own, hanging below the button that opened it:
+//! the menu (`ui/menu.html`), or the list of downloads (`ui/downloads.html`,
+//! a row each from `ui/download.html`). Pages of Bek's engine like the bar,
+//! drawn on a surface of their own, above the page.
+
+use page::dom::NodeId;
+use render::{Canvas, Fonts};
+
+use crate::downloads::{Download, State};
+use crate::input::Cursor;
+use crate::keys::Command;
+use crate::view::{Error, View};
+
+const MENU: &str = include_str!("../ui/menu.html");
+const DOWNLOADS: &str = include_str!("../ui/downloads.html");
+const DOWNLOAD: &str = include_str!("../ui/download.html");
+const STYLE: &str = include_str!("../ui/popup.css");
+
+/// How wide a popup is: `ui/popup.css`'s `.popup`.
+pub const WIDTH: f32 = 300.0;
+/// How tall a popup may be, at most.
+const MOST_HEIGHT: u32 = 640;
+/// How many downloads the list shows: the newest.
+const SHOWN_DOWNLOADS: usize = 8;
+
+/// Which popup it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Menu,
+    Downloads,
+}
+
+/// What a place on a popup does when clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    Command(Command),
+    /// A download's file opened.
+    Open(u64),
+    /// A download's file shown in its folder.
+    Show(u64),
+}
+
+/// A popup's page.
+pub struct Popup {
+    pub kind: Kind,
+    view: View,
+    /// The menu's zoom; the list's rows and the words for nothing in it.
+    zoom: Option<NodeId>,
+    list: Option<(NodeId, NodeId)>,
+    rows: Vec<(u64, NodeId)>,
+}
+
+impl Popup {
+    /// The popup `kind`, as its files describe it.
+    ///
+    /// # Errors
+    ///
+    /// When its markup or stylesheet is wrong: a fault of the build.
+    pub fn new(kind: Kind) -> Result<Self, Error> {
+        let markup = if kind == Kind::Menu { MENU } else { DOWNLOADS };
+        let view = View::new(markup, STYLE)?;
+        let (zoom, list) = match kind {
+            Kind::Menu => (Some(view.find("zoom-level")?), None),
+            Kind::Downloads => (None, Some((view.find("list")?, view.find("empty")?))),
+        };
+        Ok(Self { kind, view, zoom, list, rows: Vec::new() })
+    }
+
+    /// The menu's zoom shown at `percent`.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: a word's change.
+    pub fn show_zoom(&mut self, percent: u16) -> Result<(), Error> {
+        if let Some(zoom) = self.zoom {
+            self.view.write(zoom, &format!("{percent}%"))?;
+        }
+        Ok(())
+    }
+
+    /// The list made to show `downloads`, the newest first.
+    ///
+    /// # Errors
+    ///
+    /// When a file's name is too long for a document to hold.
+    pub fn show_downloads(&mut self, downloads: &[Download]) -> Result<(), Error> {
+        let Some((list, empty)) = self.list else {
+            return Ok(());
+        };
+        for (_, node) in self.rows.drain(..) {
+            self.view.document.release(node);
+        }
+        for download in downloads.iter().take(SHOWN_DOWNLOADS) {
+            let row = self.row(download)?;
+            self.view.document.append_child(list, row)?;
+            self.rows.push((download.id, row));
+        }
+        self.view.show(empty, downloads.is_empty())?;
+        Ok(())
+    }
+
+    /// How large the popup is drawn: its width, and the height its page
+    /// lays out to.
+    pub fn size(&mut self, fonts: &mut Fonts, dark: bool) -> (f32, f32) {
+        let mut scratch = Canvas::new(WIDTH as u32, MOST_HEIGHT);
+        self.view.draw(&mut scratch, fonts, dark);
+        let root = self.view.document.query_all(page::dom::ROOT, ".popup").first().copied();
+        let height =
+            root.and_then(|root| self.view.on_screen(root)).map_or(0.0, |rect| rect.height);
+        (WIDTH, height.ceil().max(1.0))
+    }
+
+    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool) {
+        self.view.draw(canvas, fonts, dark);
+    }
+
+    /// What a click at a place does, by the last drawing.
+    pub fn item_at(&mut self, fonts: &mut Fonts, at: (f32, f32)) -> Option<Item> {
+        let (node, name) = self.view.control_at(fonts, at)?;
+        let download =
+            || self.rows.iter().find(|(_, row)| self.contains(*row, node)).map(|(id, _)| *id);
+        let command = match name.as_str() {
+            "new-tab" => Command::NewTab,
+            "new-window" => Command::NewWindow,
+            "zoom-in" => Command::ZoomIn,
+            "zoom-out" => Command::ZoomOut,
+            "find" => Command::Find,
+            "print" => Command::Print,
+            "downloads" => Command::Downloads,
+            "inspect" => Command::Inspect,
+            "open-download" => return download().map(Item::Open),
+            "show-download" => return download().map(Item::Show),
+            _ => return None,
+        };
+        Some(Item::Command(command))
+    }
+
+    pub fn hover(&mut self, fonts: &mut Fonts, at: Option<(f32, f32)>) -> (Cursor, bool) {
+        self.view.hover(fonts, at)
+    }
+
+    pub fn press(&mut self, fonts: &mut Fonts, at: Option<(f32, f32)>) {
+        self.view.press(fonts, at);
+    }
+
+    /// The popup's text, an element a line: what a test reads.
+    #[must_use]
+    pub fn outline(&self) -> Vec<String> {
+        self.view.document.outline()
+    }
+
+    /// A download's row: its name, how far along it is, its folder.
+    fn row(&mut self, download: &Download) -> Result<NodeId, Error> {
+        let (status, class, percent) = match download.state {
+            State::Going(percent) => {
+                let words = self.view.words("word-going")?;
+                (words.replace("{percent}", &percent.to_string()), "going", percent)
+            }
+            State::Done => (self.view.words("word-done")?, "finished", 100),
+            State::Failed => (self.view.words("word-failed")?, "failed", 0),
+        };
+        let document = &mut self.view.document;
+        let row = document.create_element("div")?;
+        document.toggle_class(row, "download", true)?;
+        document.toggle_class(row, class, true)?;
+        document.set_attribute(row, "data-control", "open-download")?;
+        document.set_markup(row, DOWNLOAD)?.map_err(Error::Markup)?;
+        let name = self.view.find_in(row, ".name")?;
+        self.view.write(name, &download.name)?;
+        let shown = self.view.find_in(row, ".status")?;
+        self.view.write(shown, &status)?;
+        let done = self.view.find_in(row, ".bar .done")?;
+        self.view.document.set_style(done, "width", &format!("{percent}%"))?;
+        Ok(row)
+    }
+
+    /// Whether `node` is `row` or inside it.
+    fn contains(&self, row: NodeId, node: NodeId) -> bool {
+        let mut around = Some(node);
+        while let Some(id) = around {
+            if id == row {
+                return true;
+            }
+            around = self.view.document.parent(id);
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn download(id: u64, state: State) -> Download {
+        let path = PathBuf::from(format!("/d/file-{id}.zip"));
+        Download { id, name: format!("file-{id}.zip"), path, state }
+    }
+
+    #[test]
+    fn the_menu_lays_out_to_its_items_and_finds_them() {
+        let (mut menu, mut fonts) = (Popup::new(Kind::Menu).unwrap(), Fonts::new());
+        let (width, height) = menu.size(&mut fonts, false);
+        assert!(width > 0.0 && height > 250.0 && height < 500.0, "{height}");
+        let mut canvas = Canvas::new(width as u32, height as u32);
+        menu.draw(&mut canvas, &mut fonts, false);
+        assert_eq!(menu.item_at(&mut fonts, (100.0, 24.0)), Some(Item::Command(Command::NewTab)));
+        assert_eq!(
+            menu.item_at(&mut fonts, (100.0, height - 24.0)),
+            Some(Item::Command(Command::Inspect))
+        );
+    }
+
+    #[test]
+    fn the_list_shows_each_download_and_finds_its_folder_button() {
+        let (mut list, mut fonts) = (Popup::new(Kind::Downloads).unwrap(), Fonts::new());
+        list.show_downloads(&[download(2, State::Going(40)), download(1, State::Done)]).unwrap();
+        let outline = list.outline().join("\n");
+        assert!(
+            outline.contains("file-2.zip") && outline.contains("40%") && outline.contains("Done")
+        );
+        let (width, height) = list.size(&mut fonts, false);
+        let mut canvas = Canvas::new(width as u32, height as u32);
+        list.draw(&mut canvas, &mut fonts, false);
+        let first = list.view.on_screen(list.rows[0].1).unwrap();
+        let middle = (first.x + 60.0, first.y + first.height / 2.0);
+        assert_eq!(list.item_at(&mut fonts, middle), Some(Item::Open(2)));
+        let folder = (first.right() - 24.0, first.y + first.height / 2.0);
+        assert_eq!(list.item_at(&mut fonts, folder), Some(Item::Show(2)));
+    }
+}

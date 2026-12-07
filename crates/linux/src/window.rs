@@ -11,7 +11,7 @@ use gtk::gdk;
 use gtk::prelude::*;
 
 use crate::shell::Shell;
-use crate::{Error, Options, input, shot, surface, theme};
+use crate::{Error, Options, input, popup, shot, surface, theme};
 
 /// The window's first size, in GTK's pixels: a laptop's screen, less the
 /// desktop's own bars.
@@ -32,9 +32,30 @@ pub fn open(
     failure: Rc<Cell<bool>>,
 ) -> Result<Rc<Shell>, Error> {
     let core = Window::new(&options.addresses)?;
+    let shot = options.shot.clone().map(|path| shot::Shot::new(path, failure));
+    let shell = Rc::new(shell(application, core, shot));
+    paint_bar(&shell);
+    input::listen(&shell);
+    popup::listen(&shell);
+    follow_window(&shell);
+    follow_theme(&shell, options.theme);
+    shell.start();
+    if let Some(shot) = &shell.shot {
+        shot.begin(&shell.window);
+    }
+    if let Some(folder) = &options.shots {
+        shot::on_signal(&shell.window, folder.clone());
+    }
+    shell.window.present();
+    Ok(shell)
+}
+
+/// The window's widgets, around the core: the bar as its title bar, the
+/// pages' stack below, the popup hanging from the bar.
+fn shell(application: &gtk::Application, core: Window, shot: Option<Rc<shot::Shot>>) -> Shell {
     let bar = surface::new(Some(chrome::HEIGHT as i32));
     bar.set_size_request(MIN_WIDTH, -1);
-    // The bar takes the keyboard when the field asks for it, not when a tab
+    // The bar takes the keyboard when a field asks for it, not when a tab
     // is clicked: the page keeps it then.
     bar.set_focusable(true);
     bar.set_focus_on_click(false);
@@ -48,30 +69,23 @@ pub fn open(
         .titlebar(&handle)
         .child(&stack)
         .build();
-    let shot = options.shot.clone().map(|path| shot::Shot::new(path, failure));
-    let shell = Rc::new(Shell {
+    let (popover, popup) = popup::new(&bar);
+    Shell {
         core: RefCell::new(core),
-        window: window.clone(),
+        window,
         bar,
         stack,
         pages: RefCell::new(HashMap::new()),
+        adopting: RefCell::new(None),
+        popover,
+        popup,
+        questions: RefCell::new(HashMap::new()),
+        downloads: RefCell::new(HashMap::new()),
+        next: Cell::new(0),
         method: gtk::IMMulticontext::new(),
         dark: Cell::new(false),
         shot,
-    });
-    paint_bar(&shell);
-    input::listen(&shell);
-    follow_window(&shell);
-    follow_theme(&shell, options.theme);
-    shell.start();
-    if let Some(shot) = &shell.shot {
-        shot.begin(&window);
     }
-    if let Some(folder) = &options.shots {
-        shot::on_signal(&window, folder.clone());
-    }
-    window.present();
-    Ok(shell)
 }
 
 /// The bar drawn by the core, in the theme the window follows; the input
@@ -130,6 +144,7 @@ fn follow_theme(shell: &Rc<Shell>, chosen: theme::Theme) {
         if let Some(shell) = told.upgrade() {
             shell.dark.set(dark);
             shell.bar.queue_draw();
+            shell.popup.queue_draw();
         }
     });
 }

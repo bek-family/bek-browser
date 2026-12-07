@@ -18,23 +18,72 @@
     <div class="button" id="reload" data-control="reload" aria-label="Reload">
       <x-icon class="outlined" id="reload-icon">refresh</x-icon>
     </div>
-    <div class="address" id="address" data-control="address">
+    <div class="address field" id="address" data-control="address">
       <x-icon class="outlined security" id="security">search</x-icon>
-      <div class="line" id="line">
-        <div class="run" id="run"><span id="head"></span><span class="caret" id="caret-start" hidden></span><span class="selected" id="selected"></span><span class="caret" id="caret-end" hidden></span><span class="preedit" id="preedit"></span><span id="tail"></span></div>
-        <span class="placeholder" id="placeholder" hidden>Search or type an address</span>
+      <div class="line" id="address-line">
+        <div class="run"><span class="head"></span><span class="caret start" hidden></span><span class="selected"></span><span class="caret end" hidden></span><span class="preedit"></span><span class="tail"></span></div>
+        <span class="placeholder" hidden>Search or type an address</span>
+      </div>
+      <span class="zoom" id="zoom" data-control="zoom-reset" hidden></span>
+    </div>
+    <div class="button" id="downloads" data-control="downloads" aria-label="Downloads" hidden>
+      <x-icon class="outlined">download</x-icon>
+    </div>
+    <div class="button" id="menu" data-control="menu" aria-label="Menu">
+      <x-icon class="outlined">more_vert</x-icon>
+    </div>
+    <div class="progress" id="progress" hidden><div class="done" id="progress-done"></div></div>
+  </div>
+  <div class="row find" id="find" hidden>
+    <div class="field" id="find-field" data-control="find-field">
+      <x-icon class="outlined">search</x-icon>
+      <div class="line" id="find-line">
+        <div class="run"><span class="head"></span><span class="caret start" hidden></span><span class="selected"></span><span class="caret end" hidden></span><span class="preedit"></span><span class="tail"></span></div>
+        <span class="placeholder" hidden>Find in page</span>
       </div>
     </div>
+    <span class="count" id="find-count"></span>
+    <div class="button" data-control="find-previous" aria-label="Previous match">
+      <x-icon class="outlined">keyboard_arrow_up</x-icon>
+    </div>
+    <div class="button" data-control="find-next" aria-label="Next match">
+      <x-icon class="outlined">keyboard_arrow_down</x-icon>
+    </div>
+    <div class="grip"></div>
+    <div class="button" data-control="find-close" aria-label="Close">
+      <x-icon class="outlined">close</x-icon>
+    </div>
+  </div>
+  <div class="row prompt" id="prompt" hidden>
+    <x-icon class="outlined" id="prompt-icon">info</x-icon>
+    <span class="text" id="prompt-text"></span>
+    <div class="action" id="prompt-deny" data-control="prompt-deny"></div>
+    <div class="action primary" id="prompt-allow" data-control="prompt-allow"></div>
   </div>
   <div hidden id="words">
     <span id="word-new-tab">New tab</span>
+    <span id="word-matches">{count} matches</span>
+    <span id="word-one-match">1 match</span>
+    <span id="word-no-matches">No matches</span>
+    <span id="word-asks-camera">{host} wants to use your camera</span>
+    <span id="word-asks-microphone">{host} wants to use your microphone</span>
+    <span id="word-asks-camera-microphone">{host} wants to use your camera and microphone</span>
+    <span id="word-asks-screen">{host} wants to share your screen</span>
+    <span id="word-asks-location">{host} wants to know your location</span>
+    <span id="word-asks-notifications">{host} wants to show notifications</span>
+    <span id="word-asks-other">{host} asks for a permission</span>
+    <span id="word-allow">Allow</span>
+    <span id="word-block">Block</span>
+    <span id="word-untrusted">{host}'s certificate is not trusted: it may not be the site it says</span>
+    <span id="word-proceed">Open anyway</span>
+    <span id="word-go-back">Go back</span>
   </div>
   <div hidden id="window-buttons">
     <div class="window-button" data-control="minimize" aria-label="Minimize">
       <x-icon class="outlined">remove</x-icon>
     </div>
     <div class="window-button" data-control="maximize" aria-label="Maximize">
-      <div class="square"></div>
+      <x-icon class="outlined" id="maximize-icon">crop_square</x-icon>
     </div>
     <div class="window-button close" data-control="close" aria-label="Close">
       <x-icon class="outlined">close</x-icon>

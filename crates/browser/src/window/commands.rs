@@ -1,0 +1,149 @@
+//! What the browser's commands do, whether a shortcut, a button on the bar
+//! or the menu gives them: tabs opened, shown and closed, the page sent
+//! back or forward, made larger or smaller, printed, inspected.
+
+use super::{Effect, Focus, Way, Window};
+use crate::address::{self, BLANK};
+use crate::field::Field;
+use crate::keys::Command;
+use crate::popup::Kind;
+use crate::tabs::{NORMAL_ZOOM, TabId};
+use crate::window_buttons::WindowButton;
+
+/// The zooms a page steps through, in percent: other browsers' steps.
+const ZOOMS: [u16; 13] = [30, 50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+
+impl Window {
+    pub(super) fn command(&mut self, command: Command) -> Vec<Effect> {
+        let (count, tab) = (self.tabs.all().len(), self.tabs.current().id);
+        match command {
+            Command::NewTab => self.new_tab(),
+            Command::CloseTab => self.close_tab(tab),
+            Command::FocusAddress => self.edit_address(),
+            Command::NextTab => self.step_tab(1),
+            Command::PreviousTab => self.step_tab(-1),
+            Command::TabAt(place) if place < count => {
+                let tab = self.tabs.all()[place].id;
+                self.show_tab(tab)
+            }
+            Command::TabAt(_) => Vec::new(),
+            Command::LastTab => self.show_tab(self.tabs.all()[count - 1].id),
+            Command::Back => self.go(Way::Back),
+            Command::Forward => self.go(Way::Forward),
+            Command::Reload => self.go(Way::Reload),
+            Command::NewWindow => vec![Effect::NewWindow],
+            Command::ZoomIn => self.zoom(next_zoom(self.tabs.current().zoom, true)),
+            Command::ZoomOut => self.zoom(next_zoom(self.tabs.current().zoom, false)),
+            Command::ZoomReset => self.zoom(NORMAL_ZOOM),
+            Command::Find => self.open_find(),
+            Command::FindNext => self.find_again(true),
+            Command::FindPrevious => self.find_again(false),
+            Command::Print => vec![Effect::Print(tab)],
+            Command::Downloads => self.toggle_popup(Kind::Downloads),
+            Command::Inspect => vec![Effect::Inspect(tab)],
+        }
+    }
+
+    /// The field given the keyboard, holding the page's address all
+    /// selected, so that typing replaces it.
+    pub(super) fn edit_address(&mut self) -> Vec<Effect> {
+        let mut field = Field::default();
+        field.set(address::shown(&self.tabs.current().address));
+        field.select_all();
+        self.address = Some(field);
+        self.focus = Focus::Address;
+        vec![Effect::FocusBar]
+    }
+
+    /// The tab `id` put in front and given the keyboard; finding in the
+    /// one before given up.
+    pub(super) fn show_tab(&mut self, id: TabId) -> Vec<Effect> {
+        let mut effects = self.close_find();
+        self.tabs.select(id);
+        self.focus = Focus::Page;
+        effects.extend([Effect::Show(id), Effect::FocusPage(id)]);
+        effects
+    }
+
+    fn step_tab(&mut self, by: isize) -> Vec<Effect> {
+        let before = self.tabs.current().id;
+        let tab = self.tabs.step(by);
+        self.tabs.select(before);
+        self.show_tab(tab)
+    }
+
+    /// A blank tab opened after the one in front, its field ready.
+    pub(super) fn new_tab(&mut self) -> Vec<Effect> {
+        let mut effects = self.close_find();
+        let tab = self.tabs.open(BLANK);
+        effects.extend([Effect::Open { tab, uri: BLANK.to_owned() }, Effect::Show(tab)]);
+        effects.extend(self.edit_address());
+        effects
+    }
+
+    /// The tab `id` closed, its questions refused; the window closed with
+    /// its last tab.
+    pub(super) fn close_tab(&mut self, id: TabId) -> Vec<Effect> {
+        let was_front = self.tabs.current().id == id;
+        let mut effects: Vec<Effect> = self
+            .prompts
+            .forget(id)
+            .into_iter()
+            .map(|asked| Effect::Answer { id: asked, allow: false })
+            .collect();
+        match self.tabs.close(id) {
+            Some(front) if was_front => {
+                self.find = None;
+                self.focus = Focus::Page;
+                effects.extend([Effect::Close(id), Effect::Show(front), Effect::FocusPage(front)]);
+            }
+            Some(_) => effects.push(Effect::Close(id)),
+            None => effects.push(Effect::Window(WindowButton::Close)),
+        }
+        effects
+    }
+
+    /// The page in front sent `way`, if it can go there.
+    pub(super) fn go(&self, way: Way) -> Vec<Effect> {
+        let tab = self.tabs.current();
+        let can = match way {
+            Way::Back => tab.history.back,
+            Way::Forward => tab.history.forward,
+            Way::Reload | Way::Stop => true,
+        };
+        if can { vec![Effect::Go { tab: tab.id, way }] } else { Vec::new() }
+    }
+
+    /// The page in front drawn `percent` large.
+    pub(super) fn zoom(&mut self, percent: u16) -> Vec<Effect> {
+        let id = self.tabs.current().id;
+        if let Some(tab) = self.tabs.get_mut(id) {
+            tab.zoom = percent;
+        }
+        vec![Effect::Zoom { tab: id, percent }]
+    }
+}
+
+/// The zoom a step from `zoom` comes to: the next of [`ZOOMS`] up or down,
+/// staying at either end.
+fn next_zoom(zoom: u16, up: bool) -> u16 {
+    if up {
+        ZOOMS.iter().copied().find(|step| *step > zoom).unwrap_or(ZOOMS[ZOOMS.len() - 1])
+    } else {
+        ZOOMS.iter().rev().copied().find(|step| *step < zoom).unwrap_or(ZOOMS[0])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_steps_as_other_browsers_step_and_stops_at_its_ends() {
+        assert_eq!(next_zoom(100, true), 110);
+        assert_eq!(next_zoom(100, false), 90);
+        assert_eq!(next_zoom(105, true), 110, "a zoom between steps goes to the next");
+        assert_eq!(next_zoom(300, true), 300);
+        assert_eq!(next_zoom(30, false), 30);
+    }
+}

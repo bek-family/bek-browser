@@ -1,27 +1,10 @@
 /* The browser's bar: a strip of tabs, which is also the window's title bar,
-   over a toolbar of buttons and the address. Its colours follow Bek UI's
-   tokens; the strip sits a step darker than the tab in front, which joins
-   the toolbar below it. */
-
-:root {
-  --bar-ground: #e7e9ee; --bar: #ffffff; --field: #f0f1f5;
-  --on-bar: #1d1b20; --on-bar-muted: #6b6b73; --hairline: #d9dbe1;
-  --hover: rgba(0, 0, 0, 0.06); --press: rgba(0, 0, 0, 0.12);
-  --accent: #2f80ed; --selection: rgba(47, 128, 237, 0.28);
-  --close-hover: #e5484d;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bar-ground: #121217; --bar: #24242b; --field: #18181e;
-    --on-bar: #f2f2f5; --on-bar-muted: #9a9aa3; --hairline: #2f2f37;
-    --hover: rgba(255, 255, 255, 0.08); --press: rgba(255, 255, 255, 0.14);
-    --accent: #5b9cf5; --selection: rgba(91, 156, 245, 0.35);
-  }
-}
+   over a toolbar of buttons and the address, and the rows that come below
+   it while they are wanted: finding in the page, a site's question. The
+   strip sits a step darker than the tab in front, which joins the toolbar. */
 
 .chrome {
-  display: flex; flex-direction: column; height: 84px;
+  display: flex; flex-direction: column;
   background: var(--bar-ground); color: var(--on-bar);
 }
 
@@ -42,6 +25,7 @@
 .tab:hover { background: var(--hover); }
 .tab.current { background: var(--bar); }
 .tab .favicon { font-size: 16px; color: var(--on-bar-muted); }
+.tab img.favicon { width: 16px; height: 16px; }
 .tab .title {
   flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis;
@@ -70,14 +54,11 @@
 .window-button x-icon { font-size: 18px; }
 .window-button:hover { background: var(--hover); }
 .window-button:active { background: var(--press); }
-.window-button.close:hover { background: var(--close-hover); color: #ffffff; }
-.window-button .square {
-  width: 10px; height: 10px; border: 1.5px solid var(--on-bar); border-radius: 2px;
-}
+.window-button.close:hover { background: var(--danger); color: #ffffff; }
 
 .toolbar {
   display: flex; flex-direction: row; align-items: center; gap: 2px;
-  height: 44px; padding: 0 8px; box-sizing: border-box;
+  position: relative; height: 44px; padding: 0 8px; box-sizing: border-box;
   background: var(--bar); border-bottom: 1px solid var(--hairline);
 }
 
@@ -90,16 +71,15 @@
 .button:active { background: var(--press); }
 .button.disabled { color: var(--on-bar-muted); opacity: 0.45; }
 .button.disabled:hover { background: transparent; }
+.button.open { background: var(--press); }
 
-.address {
+/* A field a person types in: the address, what to find. */
+.field {
   display: flex; flex-direction: row; align-items: center; gap: 8px;
-  flex: 1; min-width: 0; height: 34px; margin: 0 6px; padding: 0 14px;
-  box-sizing: border-box; border-radius: 17px; background: var(--field);
-  cursor: text;
+  min-width: 0; box-sizing: border-box; background: var(--field); cursor: text;
 }
-.address:hover { background: var(--hover); }
-.address.focused { background: var(--bar); border: 2px solid var(--accent); padding: 0 12px; }
-.address .security { font-size: 15px; color: var(--on-bar-muted); }
+.field:hover { background: var(--hover); }
+.field.focused { background: var(--bar); border: 2px solid var(--accent); }
 .line { display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
 /* The text runs as wide as it is; the field shows the part with the caret
    in it (the bar moves the run along with margin-left). */
@@ -110,3 +90,35 @@
 /* What the input method is still composing, underlined at the caret. */
 .run .preedit { text-decoration: underline; }
 .placeholder { font-size: 14px; color: var(--on-bar-muted); white-space: nowrap; }
+
+.address { flex: 1; height: 34px; margin: 0 6px; padding: 0 14px; border-radius: 17px; }
+.address.focused { padding: 0 12px; }
+.address .security { font-size: 15px; color: var(--on-bar-muted); }
+.zoom {
+  font-size: 12px; padding: 2px 8px; border-radius: 10px; cursor: pointer;
+  background: var(--hover); color: var(--on-bar-muted);
+}
+
+/* How far the page has loaded: a line along the toolbar's foot. */
+.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; }
+.progress .done { height: 2px; background: var(--accent); }
+
+/* A row below the toolbar, while it is wanted. */
+.row {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  height: 40px; padding: 0 12px; box-sizing: border-box;
+  background: var(--bar); border-bottom: 1px solid var(--hairline);
+}
+.row .button { width: 30px; height: 30px; border-radius: 15px; }
+.find .field { flex: 0 1 360px; height: 30px; padding: 0 12px; border-radius: 15px; }
+.find .field.focused { padding: 0 10px; }
+.find .field x-icon { font-size: 16px; color: var(--on-bar-muted); }
+.find .count { font-size: 13px; color: var(--on-bar-muted); min-width: 96px; }
+.prompt x-icon { font-size: 20px; color: var(--accent); }
+.prompt .text { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prompt .action {
+  font-size: 13px; padding: 6px 16px; border-radius: 15px; cursor: pointer;
+  background: var(--hover);
+}
+.prompt .action:hover { background: var(--press); }
+.prompt .action.primary { background: var(--accent); color: var(--on-accent); }

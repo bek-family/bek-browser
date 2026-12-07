@@ -24,19 +24,22 @@ with bek-sdk's `bek-app`.
 
 ## Status
 
-Early. Sprints B0 and B1 are done: a GTK 4 window whose title bar is the
-bar drawn by Bek's engine — tabs (opened, switched, dragged, closed), an
+Early. Sprints B0–B2 are done: a GTK 4 window whose title bar is the bar
+drawn by Bek's engine — tabs (opened, switched, dragged, closed), an
 address field of its own (caret, selection, clipboard, input methods),
 Back, Forward, Reload, the window's buttons where the desktop puts them,
-and the usual shortcuts — over a WebKitGTK page a tab, following the
-desktop's light or dark theme. The plan and the sprints are in Uzbek:
+and the usual shortcuts — over a WebKitGTK page a tab, in the desktop's
+light or dark theme. Pages behave as in any browser: site icons, links
+and `window.open` in new tabs, find in page, zoom, printing, downloads,
+permission questions, untrusted certificates, error pages, developer
+tools, and a menu — the bar's rows and popups drawn by Bek's engine too. The plan and the sprints are in Uzbek:
 [`docs/plan.md`](docs/plan.md), [`docs/sprints.md`](docs/sprints.md).
 
 | Sprint | What |
 |---|---|
 | B0 | Foundation: the window, the bar, the web view, shots — **done** |
 | B1 | The bar: tabs, the address field, buttons, keys — **done** |
-| B2 | Web tabs: titles, icons, downloads, permissions, find, zoom |
+| B2 | Web tabs: titles, icons, downloads, permissions, find, zoom, the menu — **done** |
 | B3 | Bek app tabs; HiDPI |
 | B4 | The store and the start page |
 | B5 | History, bookmarks, sessions, settings, private windows, blocking |
@@ -57,8 +60,10 @@ cargo xtask try --open a.html "click 600 64" "type bek.uz" "key Return" "shot x"
 ```
 
 `cargo xtask try` drives the browser under Xvfb with xdotool — clicks,
-drags, keys, typing — and saves its window between the steps
-(`target/try/NAME.png`), in the shots' pixels (the bar's top left is 0 0).
+drags, keys, typing — and saves its window, popups included, between the
+steps (`target/try/NAME.png`), in the shots' pixels (the bar's top left is
+0 0). With `--serve`, `tests/pages` is served over HTTP for the run and
+`{server}` in `--open` names it: downloads and site icons are tried there.
 
 `bek-browser [address…] [--theme system|light|dark] [--shot out.png]
 [--shots folder]`: a tab for each address — a URI, a file, a host

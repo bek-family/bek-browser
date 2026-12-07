@@ -1,6 +1,7 @@
 use super::*;
 use crate::chrome::HEIGHT;
-use crate::input::{Button, Cursor};
+use crate::input::{Button, Cursor, Key, Modifiers, Pointer};
+use crate::window_buttons::WindowButton;
 
 /// No file exists: what is typed is a site or a search.
 fn no_files(_: &Path) -> bool {
@@ -18,7 +19,8 @@ fn window(address: Option<&str>) -> Window {
 /// The bar drawn as a window 1200 pixels wide shows it, so that the mouse
 /// finds its controls where they are drawn.
 fn drawn(window: &mut Window) {
-    window.draw(&mut Canvas::new(1200, HEIGHT as u32), false);
+    let height = window.bar_height() as u32;
+    window.draw(&mut Canvas::new(1200, height), false);
 }
 
 fn press(window: &mut Window, button: Button, at: (f32, f32)) -> Outcome {
@@ -263,4 +265,102 @@ fn what_the_input_method_composes_takes_the_selections_place_until_typed() {
     assert_eq!(window.editing().map(Field::text), Some("oʻ"));
     drawn(&mut window);
     assert!(window.caret_area().is_some());
+}
+
+#[test]
+fn ctrl_f_finds_as_letters_are_typed_and_enter_and_escape_go_on_and_give_up() {
+    let mut window = window(Some("a.com"));
+    let tab = TabId(1);
+    assert_eq!(
+        shortcut(&mut window, Key::Character('f'), Modifiers::CONTROL).effects,
+        [Effect::FocusBar]
+    );
+    let typed = window.handle(Event::Text("sa".into())).effects;
+    assert_eq!(typed, [Effect::Find { tab, text: "sa".into() }]);
+    window.handle(Event::Page { tab, news: News::Found(4) });
+    assert!(window.outline().join("\n").contains("4 matches"));
+    assert_eq!(key(&mut window, Key::Enter), [Effect::FindNext(tab)]);
+    let back = window.handle(Event::Key { key: Key::Enter, modifiers: Modifiers::SHIFT });
+    assert_eq!(back.effects, [Effect::FindPrevious(tab)]);
+    assert_eq!(key(&mut window, Key::Escape), [Effect::FindDone(tab), Effect::FocusPage(tab)]);
+    assert!(window.finding().is_none());
+}
+
+#[test]
+fn zoom_steps_per_tab_and_shows_in_the_field() {
+    let mut window = window(Some("a.com"));
+    let tab = TabId(1);
+    let bigger = shortcut(&mut window, Key::Character('='), Modifiers::CONTROL).effects;
+    assert_eq!(bigger, [Effect::Zoom { tab, percent: 110 }]);
+    assert!(window.outline().join("\n").contains("110%"));
+    let reset = shortcut(&mut window, Key::Character('0'), Modifiers::CONTROL).effects;
+    assert_eq!(reset, [Effect::Zoom { tab, percent: 100 }]);
+}
+
+#[test]
+fn the_menu_opens_below_its_button_and_its_items_act() {
+    let mut window = window(Some("a.com"));
+    let opened = click(&mut window, (1175.0, 62.0));
+    assert!(matches!(opened[..], [Effect::OpenPopup { size: (300.0, _), .. }]), "{opened:?}");
+    let release = Pointer::Release { button: Button::Primary };
+    let find = window.handle(Event::PopupPointer { action: release, at: (100.0, 145.0) });
+    assert_eq!(find.effects[..2], [Effect::ClosePopup, Effect::FocusBar], "{find:?}");
+    assert!(window.finding().is_some());
+}
+
+#[test]
+fn a_sites_question_waits_in_a_row_until_answered() {
+    let mut window = window(Some("https://meet.bek.uz/room"));
+    let permission = crate::prompts::Permission::Camera;
+    window.handle(Event::Page { tab: TabId(1), news: News::Asks { id: 5, permission } });
+    assert!(window.outline().join("\n").contains("meet.bek.uz wants to use your camera"));
+    assert!((window.bar_height() - (HEIGHT + crate::chrome::ROW)).abs() < f32::EPSILON);
+    drawn(&mut window);
+    assert_eq!(
+        click(&mut window, (1150.0, HEIGHT + 20.0)),
+        [Effect::Answer { id: 5, allow: true }]
+    );
+    assert!((window.bar_height() - HEIGHT).abs() < f32::EPSILON);
+}
+
+#[test]
+fn a_closed_tabs_questions_are_refused() {
+    let mut window = window(Some("a.com"));
+    shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    let permission = crate::prompts::Permission::Location;
+    window.handle(Event::Page { tab: TabId(2), news: News::Asks { id: 9, permission } });
+    let closed = shortcut(&mut window, Key::Character('w'), Modifiers::CONTROL).effects;
+    assert_eq!(closed[0], Effect::Answer { id: 9, allow: false });
+}
+
+#[test]
+fn pages_open_tabs_after_themselves_in_front_or_behind_and_close_their_own() {
+    let mut window = window(Some("a.com"));
+    let created = window.handle(Event::Page { tab: TabId(1), news: News::Created }).effects;
+    assert_eq!(
+        created,
+        [Effect::Adopt(TabId(2)), Effect::Show(TabId(2)), Effect::FocusPage(TabId(2))]
+    );
+    let link = News::OpenBehind("https://b.com/".into());
+    let behind = window.handle(Event::Page { tab: TabId(2), news: link }).effects;
+    assert_eq!(behind, [Effect::Open { tab: TabId(3), uri: "https://b.com/".into() }]);
+    assert_eq!(window.tabs().current().id, TabId(2), "a link behind leaves its page in front");
+    let closed = window.handle(Event::Page { tab: TabId(2), news: News::CloseRequested }).effects;
+    assert_eq!(closed[0], Effect::Close(TabId(2)));
+}
+
+#[test]
+fn a_download_that_starts_shows_the_list_and_a_finished_one_opens() {
+    let mut window = window(Some("a.com"));
+    let news = crate::downloads::News::Started("/d/a.zip".into());
+    let started = window.handle(Event::Download { id: 1, news }).effects;
+    assert!(matches!(started[..], [Effect::OpenPopup { .. }]), "{started:?}");
+    assert!(window.popup_outline().join("\n").contains("a.zip"));
+    window.handle(Event::Download { id: 1, news: crate::downloads::News::Done });
+    assert!(window.popup_outline().join("\n").contains("Done"));
+    let (width, height) = window.popup_size().unwrap();
+    window.draw_popup(&mut Canvas::new(width as u32, height as u32), false);
+    let release = Pointer::Release { button: Button::Primary };
+    let opened = window.handle(Event::PopupPointer { action: release, at: (80.0, 60.0) });
+    assert_eq!(opened.effects, [Effect::ClosePopup, Effect::OpenFile("/d/a.zip".into())]);
 }

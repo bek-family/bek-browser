@@ -1,8 +1,11 @@
 //! The browser on Linux: a GTK 4 application whose windows hold the bar,
 //! drawn by Bek's engine, over WebKitGTK's pages, one a tab.
 
+mod downloads;
 mod input;
 mod pages;
+mod popup;
+mod questions;
 mod shell;
 mod shot;
 mod surface;
@@ -53,26 +56,77 @@ pub fn run(options: Options) -> bool {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     let failed = Rc::new(Cell::new(false));
-    let failure = Rc::clone(&failed);
     // The windows' shells, kept while their windows are open.
-    let shells = Rc::new(RefCell::new(Vec::new()));
+    let shells: Shells = Rc::new(RefCell::new(Vec::new()));
+    let (failure, kept) = (Rc::clone(&failed), Rc::clone(&shells));
     application.connect_activate(move |application| {
-        match window::open(application, &options, Rc::clone(&failure)) {
-            Ok(shell) => keep(&shells, shell),
-            Err(error) => {
-                eprintln!("bek-browser: {error}");
-                failure.set(true);
-                application.quit();
-            }
-        }
+        follow_session(&kept);
+        open(application, &options, &failure, &kept);
+        new_windows(application, &failure, &kept);
     });
     // GTK is given no arguments: the browser reads its own.
     let status = application.run_with_args::<&str>(&[]);
     status == glib::ExitCode::SUCCESS && !failed.get()
 }
 
+/// The windows' shells, kept while their windows are open.
+type Shells = Rc<RefCell<Vec<Rc<shell::Shell>>>>;
+
+/// A window opened on what `options` say, and kept.
+fn open(
+    application: &gtk::Application,
+    options: &Options,
+    failure: &Rc<Cell<bool>>,
+    shells: &Shells,
+) {
+    match window::open(application, options, Rc::clone(failure)) {
+        Ok(shell) => keep(shells, shell),
+        Err(error) => {
+            eprintln!("bek-browser: {error}");
+            failure.set(true);
+            application.quit();
+        }
+    }
+}
+
+/// `app.new-window`, which the menu and Ctrl+N ask for: a blank window.
+fn new_windows(application: &gtk::Application, failure: &Rc<Cell<bool>>, shells: &Shells) {
+    let action = gio::SimpleAction::new("new-window", None);
+    let (failure, shells) = (Rc::clone(failure), Rc::clone(shells));
+    let told = application.downgrade();
+    action.connect_activate(move |_, _| {
+        if let Some(application) = told.upgrade() {
+            open(&application, &Options::default(), &failure, &shells);
+        }
+    });
+    application.add_action(&action);
+}
+
+/// What the pages share: their sites' icons kept, and each download told
+/// to the window whose page began it.
+fn follow_session(shells: &Shells) {
+    let Some(session) = webkit::NetworkSession::default() else {
+        return;
+    };
+    if let Some(data) = session.website_data_manager() {
+        data.set_favicons_enabled(true);
+    }
+    let shells = Rc::downgrade(shells);
+    session.connect_download_started(move |_, download| {
+        let Some(shells) = shells.upgrade() else {
+            return;
+        };
+        let page = download.web_view();
+        let shells = shells.borrow();
+        let owner = page.and_then(|page| shells.iter().find(|shell| shell.tab_of(&page).is_some()));
+        if let Some(shell) = owner.or_else(|| shells.first()) {
+            downloads::follow(shell, download);
+        }
+    });
+}
+
 /// `shell` kept in `shells` until its window closes.
-fn keep(shells: &Rc<RefCell<Vec<Rc<shell::Shell>>>>, shell: Rc<shell::Shell>) {
+fn keep(shells: &Shells, shell: Rc<shell::Shell>) {
     let kept = Rc::downgrade(shells);
     let window = shell.window.clone();
     shells.borrow_mut().push(shell);

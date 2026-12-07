@@ -1,0 +1,183 @@
+//! What the platform's window tells a window (events, and what pages say),
+//! and what it is told to do back (effects).
+
+use std::path::PathBuf;
+
+use render::Rect;
+
+use crate::downloads;
+use crate::input::{Cursor, Key, Modifiers, Pointer};
+use crate::prompts::Permission;
+use crate::tabs::{Picture, TabId};
+use crate::window_buttons::{WindowButton, WindowButtons};
+
+/// What happened, as the platform's window tells it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// The mouse over the bar, at a place on it.
+    Pointer { action: Pointer, at: (f32, f32), modifiers: Modifiers },
+    /// The mouse over the open popup, at a place on it.
+    PopupPointer { action: Pointer, at: (f32, f32) },
+    /// The popup closed itself: a click outside it, or Escape.
+    PopupClosed,
+    /// A key pressed wherever the keyboard is: the browser takes its
+    /// shortcuts, before the page or the field sees them.
+    Shortcut { key: Key, modifiers: Modifiers },
+    /// A key pressed in the bar, which the input method did not take.
+    Key { key: Key, modifiers: Modifiers },
+    /// Text typed, as the input method gives it.
+    Text(String),
+    /// What the input method is composing, not yet typed; empty once done.
+    Preedit(String),
+    /// The clipboard's text, asked for by [`Effect::Paste`].
+    Pasted(String),
+    /// The keyboard went from the bar to the page.
+    Blurred,
+    /// A tab's page said something about itself.
+    Page { tab: TabId, news: News },
+    /// What became of a download.
+    Download { id: u64, news: downloads::News },
+    /// The window was maximized, or no longer is.
+    Maximized(bool),
+    /// The desktop's layout of the window's buttons.
+    WindowButtons(WindowButtons),
+}
+
+/// What a page says about itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum News {
+    Title(String),
+    Address(String),
+    Loading(bool),
+    /// How far it has loaded, in percent.
+    Progress(u8),
+    History {
+        back: bool,
+        forward: bool,
+    },
+    /// Its site's icon; `None` once it has none.
+    Icon(Option<Picture>),
+    /// How large it is drawn now, in percent.
+    Zoom(u16),
+    /// Whether the certificate of the page it now shows is trusted.
+    Trusted(bool),
+    /// How many matches finding in it found.
+    Found(u32),
+    /// It asks to use something: question `id`, answered by
+    /// [`Effect::Answer`].
+    Asks {
+        id: u64,
+        permission: Permission,
+    },
+    /// Its site's certificate is not trusted: question `id`, to open it
+    /// anyway.
+    Untrusted {
+        id: u64,
+        uri: String,
+    },
+    /// It opened a page of its own in a new window (`window.open`, a
+    /// link's `target`), which the platform's window has already made: the
+    /// page becomes a tab after it ([`Effect::Adopt`]).
+    Created,
+    /// A link to open in a tab behind it (a middle or Ctrl click).
+    OpenBehind(String),
+    /// It asks to be closed (`window.close()`).
+    CloseRequested,
+}
+
+/// Which way a page goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Back,
+    Forward,
+    Reload,
+    Stop,
+}
+
+/// What the platform's window must do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    /// A page made for a new tab, loading `uri`.
+    Open {
+        tab: TabId,
+        uri: String,
+    },
+    /// The page the platform made for [`News::Created`] is this tab's.
+    Adopt(TabId),
+    Load {
+        tab: TabId,
+        uri: String,
+    },
+    /// The tab's page put in front of the others.
+    Show(TabId),
+    /// The tab's page closed for good.
+    Close(TabId),
+    Go {
+        tab: TabId,
+        way: Way,
+    },
+    /// The tab's page drawn this large, in percent.
+    Zoom {
+        tab: TabId,
+        percent: u16,
+    },
+    /// `text` looked for in the tab's page, its first match shown.
+    Find {
+        tab: TabId,
+        text: String,
+    },
+    FindNext(TabId),
+    FindPrevious(TabId),
+    /// Finding in the tab's page given up, its matches no longer marked.
+    FindDone(TabId),
+    Print(TabId),
+    /// The tab's page's developer tools opened.
+    Inspect(TabId),
+    /// The keyboard given to the bar: what is typed goes to its field.
+    FocusBar,
+    /// The keyboard given to the tab's page.
+    FocusPage(TabId),
+    /// Text put on the clipboard.
+    Copy(String),
+    /// The clipboard's text asked for; it comes back as [`Event::Pasted`].
+    Paste,
+    /// A site's question answered.
+    Answer {
+        id: u64,
+        allow: bool,
+    },
+    /// A popup opened below `anchor` (a place on the bar), `size` large;
+    /// as its page grows, [`super::Window::popup_size`] says how large.
+    OpenPopup {
+        anchor: Rect,
+        size: (f32, f32),
+    },
+    ClosePopup,
+    /// A downloaded file opened with what the desktop opens it with.
+    OpenFile(PathBuf),
+    /// A downloaded file shown in its folder.
+    ShowFile(PathBuf),
+    /// Another browser window opened.
+    NewWindow,
+    /// What a window button does: minimize, maximize or restore, close.
+    Window(WindowButton),
+    /// The mouse pointer's look over the bar.
+    Cursor(Cursor),
+}
+
+/// What an event came to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Outcome {
+    pub effects: Vec<Effect>,
+    /// Whether the browser took the event: a key it did not take goes on
+    /// to the page; a press it did not take, on the strip, drags the window.
+    pub handled: bool,
+}
+
+impl Outcome {
+    /// Taken, with these effects.
+    #[must_use]
+    pub fn taken(effects: Vec<Effect>) -> Self {
+        Self { effects, handled: true }
+    }
+}

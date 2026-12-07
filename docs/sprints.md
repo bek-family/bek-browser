@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B2.**
+**Joriy sprint: B3.**
 
 ## B0 — Poydevor
 
@@ -76,6 +76,33 @@ tekshiriladi; IME'ni ham.
 | B2-6 | Ruxsat so'rovlari: kamera, mikrofon, joylashuv, bildirishnoma — panelda |
 | B2-7 | Xato sahifalari, sertifikat xatosi; F12 — WebKit inspector |
 | B2-8 | Menyu (popover, Bek UI): yangi tab va oyna (Ctrl+N), zoom, qidirish, chop etish, yuklab olishlar |
+
+**Holati (2026-12-07): yopildi.** Panel endi o'zgaruvchan balandlikda:
+asboblar qatori ostida kerak bo'lganda qidirish qatori va sayt savoli qatori
+chiqadi. Panel va popup'lar umumiy `View` (bek-dom sahifa: chizish, bosish,
+hover) va `FieldView` (tahrirlanadigan qator) ustiga qurildi; menyu va
+yuklab olishlar ro'yxati GTK popover ichida, Bek dvigateli chizadi.
+Saytlar: favicon, yuklanish chizig'i, `target=_blank`/`window.open` —
+ochgan sahifadan keyin yangi tab (WebKit yasagan sahifa tabga
+"asrab olinadi"), o'rta tugma va Ctrl+bosish — orqadagi tab,
+`window.close()`. Qidirish yozilgan sari, Enter/Shift+Enter, F3, Escape;
+zoom Chrome qadamlarida, maydonda foizi; chop etish; F12/Ctrl+Shift+I —
+WebKit inspector. Yuklab olishlar: Downloads papkasiga band bo'lmagan nom
+bilan (`(2)`, `(3)`), nom papkadan tashqariga chiqolmaydi; boshlanganda
+ro'yxat ochiladi; faylni ochish va papkasini ko'rsatish. Ruxsatlar (kamera,
+mikrofon, ekran, joylashuv, bildirishnoma) va ishonchsiz sertifikat —
+qatorda savol, yopilgan tabning savollari rad etiladi; sertifikat "baribir
+ochilsa" qulf o'rniga ogohlantirish belgisi. Xato sahifasi Bek ko'rinishida.
+Sinov: 71 unit test; `cargo xtask try` (`--serve` — sahifalar mahalliy HTTP
+serverda) bilan har biri haqiqiy oynada: qidirish, zoom, menyu, uchala
+yangi tab yo'li, joylashuv savoliga javob, yuklab olish va ro'yxat,
+inspector, xato sahifasi, self-signed.badssl.com'da sertifikat oqimi, chop
+etish oynasi, yangi oyna. Topilmalar: matn qayta yozilsa bek-dom yangi tugun
+yaratadi va bosish bilan qo'yib yuborish orasida element yo'qolardi
+(`View::write` endi o'zgarmagan matnni qayta yozmaydi); `file://`'da
+`download` atributi ishlamaydi (WebKit sahifani ochadi) — yuklab olish
+HTTP'da sinaldi; 1-port kabi taqiqlangan portlarni WebKit xatosiz bekor
+qiladi; Xvfb'da xdotool F12'ni Alt bilan yuboradi.
 
 ## B3 — Native tablar
 

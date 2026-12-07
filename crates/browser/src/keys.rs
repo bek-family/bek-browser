@@ -18,6 +18,19 @@ pub enum Command {
     Back,
     Forward,
     Reload,
+    NewWindow,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    /// The find row opened, its field given the keyboard.
+    Find,
+    FindNext,
+    FindPrevious,
+    Print,
+    /// The list of downloads shown.
+    Downloads,
+    /// The page's developer tools opened.
+    Inspect,
 }
 
 /// The shortcut `key` with `modifiers` is, if any. These are the keys
@@ -42,6 +55,30 @@ pub fn command(key: Key, modifiers: Modifiers) -> Option<Command> {
         (Key::Left, Modifiers::ALT) => Command::Back,
         (Key::Right, Modifiers::ALT) => Command::Forward,
         (Key::F5, Modifiers::NONE) | (Key::Character('r'), Modifiers::CONTROL) => Command::Reload,
+        _ => return page_command(key, modifiers),
+    };
+    Some(command)
+}
+
+/// The shortcuts that act on the page in front: its zoom, finding in it,
+/// printing it, the window's downloads, and the page's developer tools.
+fn page_command(key: Key, modifiers: Modifiers) -> Option<Command> {
+    let either = |held: Modifiers| held == Modifiers::CONTROL || held == Modifiers::CONTROL_SHIFT;
+    let command = match (key, modifiers) {
+        (Key::Character('n'), Modifiers::CONTROL) => Command::NewWindow,
+        (Key::Character('=' | '+'), held) if either(held) => Command::ZoomIn,
+        (Key::Character('-' | '_'), held) if either(held) => Command::ZoomOut,
+        (Key::Character('0'), Modifiers::CONTROL) => Command::ZoomReset,
+        (Key::Character('f'), Modifiers::CONTROL) => Command::Find,
+        (Key::F3, Modifiers::NONE) | (Key::Character('g'), Modifiers::CONTROL) => Command::FindNext,
+        (Key::F3, Modifiers::SHIFT) | (Key::Character('g'), Modifiers::CONTROL_SHIFT) => {
+            Command::FindPrevious
+        }
+        (Key::Character('p'), Modifiers::CONTROL) => Command::Print,
+        (Key::Character('j'), Modifiers::CONTROL) => Command::Downloads,
+        (Key::F12, Modifiers::NONE) | (Key::Character('i'), Modifiers::CONTROL_SHIFT) => {
+            Command::Inspect
+        }
         _ => return None,
     };
     Some(command)
@@ -66,6 +103,18 @@ mod tests {
         assert_eq!(command(Key::Character('1'), Modifiers::CONTROL), Some(Command::TabAt(0)));
         assert_eq!(command(Key::Character('8'), Modifiers::CONTROL), Some(Command::TabAt(7)));
         assert_eq!(command(Key::Character('9'), Modifiers::CONTROL), Some(Command::LastTab));
+    }
+
+    #[test]
+    fn zoom_takes_plus_with_or_without_shift_and_the_pages_keys_are_theirs() {
+        assert_eq!(command(Key::Character('='), Modifiers::CONTROL), Some(Command::ZoomIn));
+        assert_eq!(command(Key::Character('+'), Modifiers::CONTROL_SHIFT), Some(Command::ZoomIn));
+        assert_eq!(command(Key::Character('-'), Modifiers::CONTROL), Some(Command::ZoomOut));
+        assert_eq!(command(Key::Character('0'), Modifiers::CONTROL), Some(Command::ZoomReset));
+        assert_eq!(command(Key::Character('f'), Modifiers::CONTROL), Some(Command::Find));
+        assert_eq!(command(Key::F3, Modifiers::SHIFT), Some(Command::FindPrevious));
+        assert_eq!(command(Key::F12, Modifiers::NONE), Some(Command::Inspect));
+        assert_eq!(command(Key::Character('c'), Modifiers::CONTROL), None, "copy is the page's");
     }
 
     #[test]

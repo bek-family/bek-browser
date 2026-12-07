@@ -44,7 +44,7 @@ dependencies = [
 [[package]]
 name = "bek-page"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=5cfb0e2ce1174c48b31193a4f6752a026c85c36d#5cfb0e2ce1174c48b31193a4f6752a026c85c36d"
+source = "git+https://github.com/bek-family/bek-sdk?rev=4c35564126d2f063d6fdd706016553972cd6f51a#4c35564126d2f063d6fdd706016553972cd6f51a"
 dependencies = [
  "bek-dom",
  "bek-render",
@@ -53,7 +53,7 @@ dependencies = [
 [[package]]
 name = "bek-render"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=5cfb0e2ce1174c48b31193a4f6752a026c85c36d#5cfb0e2ce1174c48b31193a4f6752a026c85c36d"
+source = "git+https://github.com/bek-family/bek-sdk?rev=4c35564126d2f063d6fdd706016553972cd6f51a#4c35564126d2f063d6fdd706016553972cd6f51a"
 dependencies = [
  "cosmic-text",
  "swash",

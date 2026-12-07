@@ -1,0 +1,20 @@
+/* The browser's colours, in light and in dark: every page of its own (the
+   bar, a menu) styles itself with these. They follow Bek UI's tokens. */
+
+:root {
+  --bar-ground: #e7e9ee; --bar: #ffffff; --field: #f0f1f5;
+  --on-bar: #1d1b20; --on-bar-muted: #6b6b73; --hairline: #d9dbe1;
+  --hover: rgba(0, 0, 0, 0.06); --press: rgba(0, 0, 0, 0.12);
+  --accent: #2f80ed; --on-accent: #ffffff; --selection: rgba(47, 128, 237, 0.28);
+  --danger: #e5484d; --popup: #ffffff; --shadow: rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bar-ground: #121217; --bar: #24242b; --field: #18181e;
+    --on-bar: #f2f2f5; --on-bar-muted: #9a9aa3; --hairline: #2f2f37;
+    --hover: rgba(255, 255, 255, 0.08); --press: rgba(255, 255, 255, 0.14);
+    --accent: #5b9cf5; --on-accent: #0b1220; --selection: rgba(91, 156, 245, 0.35);
+    --popup: #2a2a32; --shadow: rgba(0, 0, 0, 0.5);
+  }
+}

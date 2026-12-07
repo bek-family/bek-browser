@@ -1,0 +1,170 @@
+//! A page of the browser's own — its bar, a menu — built from markup and
+//! stylesheets in `ui/`, laid out and drawn by Bek's engine as an app's
+//! page is: what is at a place on it, what the pointer is over, what is
+//! pressed. Its controls are elements with a `data-control` attribute.
+
+use page::dom::{self, Document, Limit, NodeId, ROOT};
+use page::{Images, Viewport};
+use render::{Canvas, Color, Fonts, Rect};
+
+use crate::input::Cursor;
+
+/// The browser's colours, light and dark, which every page of its own
+/// shares.
+const TOKENS: &str = include_str!("../ui/tokens.css");
+
+/// Why a page of the browser's own could not be built: its own files are
+/// wrong.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("a page's markup: {0}")]
+    Markup(String),
+    #[error("a page {}", .0.sentence())]
+    Limit(Limit),
+    #[error("a page's markup has no {0}")]
+    Missing(String),
+}
+
+impl From<Limit> for Error {
+    fn from(limit: Limit) -> Self {
+        Error::Limit(limit)
+    }
+}
+
+/// A page, and where it was last drawn.
+pub struct View {
+    pub document: Document,
+    pub images: Images,
+    pub viewport: Viewport,
+}
+
+impl View {
+    /// The page `markup` describes, styled by the shared colours and then
+    /// `style`.
+    ///
+    /// # Errors
+    ///
+    /// When the markup or a stylesheet is wrong.
+    pub fn new(markup: &str, style: &str) -> Result<Self, Error> {
+        let mut document = Document::new();
+        document.set_markup(ROOT, markup)?.map_err(Error::Markup)?;
+        document.add_stylesheet(TOKENS)?;
+        document.add_stylesheet(style)?;
+        let viewport = Viewport { rect: Rect::new(0.0, 0.0, 0.0, 0.0), dark: false };
+        Ok(Self { document, images: Images::default(), viewport })
+    }
+
+    /// The element `#id`.
+    ///
+    /// # Errors
+    ///
+    /// When the markup has none.
+    pub fn find(&self, id: &str) -> Result<NodeId, Error> {
+        self.document.element_by_id(id).ok_or_else(|| Error::Missing(format!("#{id}")))
+    }
+
+    /// The element `selector` finds under `scope`.
+    ///
+    /// # Errors
+    ///
+    /// When there is none.
+    pub fn find_in(&self, scope: NodeId, selector: &str) -> Result<NodeId, Error> {
+        let found = self.document.query_all(scope, selector).first().copied();
+        found.ok_or_else(|| Error::Missing(selector.to_owned()))
+    }
+
+    /// The page drawn over the whole of `canvas`, transparent where it
+    /// paints nothing.
+    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool) {
+        let rect = Rect::new(0.0, 0.0, canvas.width() as f32, canvas.height() as f32);
+        self.viewport = Viewport { rect, dark };
+        canvas.clear(Color::TRANSPARENT);
+        page::draw(&mut self.document, self.viewport, canvas, fonts, &self.images);
+    }
+
+    /// The element at a place, by the last drawing.
+    pub fn element_at(&mut self, fonts: &mut Fonts, at: (f32, f32)) -> Option<NodeId> {
+        page::element_at(&mut self.document, self.viewport, fonts, at)
+    }
+
+    /// The control at a place: the nearest element there, or around it,
+    /// with a `data-control`; that element, and its control's name.
+    pub fn control_at(&mut self, fonts: &mut Fonts, at: (f32, f32)) -> Option<(NodeId, String)> {
+        let mut node = self.element_at(fonts, at);
+        while let Some(id) = node {
+            if let Some(name) = self.document.get_attribute(id, "data-control") {
+                return Some((id, name));
+            }
+            node = self.document.parent(id);
+        }
+        None
+    }
+
+    /// The pointer at a place (`None`: gone): what is under it shown
+    /// hovered. Its look there, and whether what is under it changed.
+    pub fn hover(&mut self, fonts: &mut Fonts, at: Option<(f32, f32)>) -> (Cursor, bool) {
+        let under = at.and_then(|at| self.element_at(fonts, at));
+        let changed = self.document.hovered != under;
+        self.document.hovered = under;
+        let cursor = under.and_then(|id| self.document.computed(id)).map(|style| style.cursor);
+        let cursor = match cursor {
+            Some(dom::style::Cursor::Pointer) => Cursor::Pointer,
+            Some(dom::style::Cursor::Text) => Cursor::Text,
+            _ => Cursor::Default,
+        };
+        (cursor, changed)
+    }
+
+    /// What is at a place shown pressed (`:active`); `None` once released.
+    pub fn press(&mut self, fonts: &mut Fonts, at: Option<(f32, f32)>) {
+        self.document.pressed = at.and_then(|at| self.element_at(fonts, at));
+    }
+
+    /// Where `node` is drawn, by the last drawing.
+    #[must_use]
+    pub fn on_screen(&self, node: NodeId) -> Option<Rect> {
+        page::on_screen(&self.document, node, self.viewport)
+    }
+
+    /// `node`'s text made `text`, left as it is when it already is: a text
+    /// written again would be a new node, and what the last drawing found
+    /// at a place (a press, before its release) would be gone.
+    ///
+    /// # Errors
+    ///
+    /// When the text is too long for a document to hold.
+    pub fn write(&mut self, node: NodeId, text: &str) -> Result<(), Limit> {
+        if self.document.text_content(node) == text {
+            return Ok(());
+        }
+        self.document.set_text(node, text)
+    }
+
+    /// `node` shown, or hidden.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: an attribute's change.
+    pub fn show(&mut self, node: NodeId, shown: bool) -> Result<(), Limit> {
+        if shown {
+            self.document.remove_attribute(node, "hidden")
+        } else {
+            self.document.set_attribute(node, "hidden", "")
+        }
+    }
+
+    #[must_use]
+    pub fn is_shown(&self, node: NodeId) -> bool {
+        self.document.get_attribute(node, "hidden").is_none()
+    }
+
+    /// The words of `#id`: the page's own, kept in its markup so that they
+    /// can be translated with it.
+    ///
+    /// # Errors
+    ///
+    /// When the markup has no such words.
+    pub fn words(&self, id: &str) -> Result<String, Error> {
+        Ok(self.document.text_content(self.find(id)?))
+    }
+}

@@ -7,7 +7,12 @@
 //! Steps: `click X Y`, `middle X Y`, `double X Y`, `move X Y`,
 //! `drag X Y TO_X TO_Y`, `key COMBO…` (xdotool's names: `ctrl+t`,
 //! `Return`, `alt+Left`), `type TEXT`, `wait MS`, `shot NAME` (into
-//! `target/try/NAME.png`).
+//! `target/try/NAME.png`), `windows` (the names of the windows shown).
+//!
+//! `--serve` serves `tests/pages` over HTTP on this machine for the run
+//! (Python's `http.server`), and `{server}` in `--open`'s addresses is its
+//! address: what only a site does — a download, a site's icon — is tried
+//! there.
 //!
 //! xdotool types what the keyboard has no key for by remapping a key for
 //! a moment, which Xvfb's clients do not always see in time: letters
@@ -45,11 +50,48 @@ struct Session {
 }
 
 pub fn run(arguments: &[String]) -> Result {
-    let (options, steps) = split(arguments);
-    let mut session = Session::start(&options)?;
-    let result = steps.iter().try_for_each(|step| session.step(step));
-    session.end();
+    let (mut options, steps) = split(arguments);
+    let mut server = None;
+    if let Some(at) = options.iter().position(|option| option == "--serve") {
+        options.remove(at);
+        let (child, address) = serve()?;
+        server = Some(child);
+        for option in &mut options {
+            *option = option.replace("{server}", &address);
+        }
+    }
+    let result = Session::start(&options).and_then(|mut session| {
+        let done = steps.iter().try_for_each(|step| session.step(step));
+        session.end();
+        done
+    });
+    if let Some(mut server) = server {
+        let _ = server.kill();
+        let _ = server.wait();
+    }
     result
+}
+
+/// `tests/pages` served over HTTP on a port no one holds: the server, and
+/// its address.
+fn serve() -> Result<(Child, String)> {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let pages = root().join("tests/pages");
+    let server = Command::new("python3")
+        .args(["-I", "-m", "http.server", &port.to_string(), "--bind", "127.0.0.1"])
+        .arg("--directory")
+        .arg(&pages)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let started = Instant::now();
+    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+        if started.elapsed() > START {
+            return Err("the test pages' server did not start".into());
+        }
+        sleep(Duration::from_millis(50));
+    }
+    Ok((server, format!("http://127.0.0.1:{port}")))
 }
 
 /// The browser's own arguments (`--theme`, and `--open`'s addresses), and
@@ -63,6 +105,7 @@ fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
             "--theme" => {
                 options.extend(["--theme".to_owned(), rest.next().cloned().unwrap_or_default()]);
             }
+            "--serve" => options.push("--serve".to_owned()),
             "--open" => {
                 options.extend(rest.next().iter().flat_map(|a| a.split(',')).map(str::to_owned));
             }
@@ -122,6 +165,14 @@ impl Session {
                 Ok(())
             }
             ("shot", [name]) => self.shot(name),
+            ("windows", []) => {
+                let names = xdotool(&self.display, &["search", "--onlyvisible", "--name", "."]);
+                for window in names?.lines() {
+                    let name = xdotool(&self.display, &["getwindowname", window])?;
+                    println!("window {window}: {}", name.trim());
+                }
+                Ok(())
+            }
             _ => Err(format!("no step {step:?}").into()),
         }
     }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pages that ask</title>
+<link rel="icon" href="favicon.png">
+<style>
+  body { margin: 0; padding: 32px 48px; font: 16px/1.6 sans-serif; }
+  a, button { font: inherit; margin: 4px 12px 4px 0; }
+  p { margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>Pages that ask</h1>
+<p>
+  <a id="blank" href="hello.html" target="_blank">A link to a new window</a>
+  <a id="plain" href="theme.html">A link to middle-click</a>
+  <button id="open" onclick="window.open('input.html')">window.open</button>
+</p>
+<p>
+  <a id="download" href="favicon.png" download="bek-icon.png">Download the icon</a>
+  <button id="where" onclick="navigator.geolocation.getCurrentPosition(() => {}, () => {})">Where am I?</button>
+  <button id="notify" onclick="Notification.requestPermission()">Notifications</button>
+</p>
+<p>Salom dunyo. Salom bek-browser. Find the word salom three times: salom.</p>
+</body>
+</html>

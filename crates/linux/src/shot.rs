@@ -141,20 +141,64 @@ fn save(window: &gtk::Window, path: &Path) -> Result<(), Error> {
     let origin = origin(window).ok_or_else(|| Error::Shot("the window shows nothing".into()))?;
     let snapshot = gtk::Snapshot::new();
     for part in [window.titlebar(), window.child()].into_iter().flatten() {
-        let Some(at) = part.compute_point(window, &graphene::Point::zero()) else {
-            continue;
-        };
-        let (width, height) = (f64::from(part.width()), f64::from(part.height()));
-        snapshot.save();
-        snapshot.translate(&graphene::Point::new(at.x() - origin.0, at.y() - origin.1));
-        gtk::WidgetPaintable::new(Some(&part)).snapshot(&snapshot, width, height);
-        snapshot.restore();
+        if let Some(at) = part.compute_point(window, &graphene::Point::zero()) {
+            draw_at(&snapshot, &part, (at.x() - origin.0, at.y() - origin.1));
+        }
+    }
+    for popover in popovers(window.upcast_ref()) {
+        if let (Some(at), Some(child)) = (popover_place(window, &popover, origin), popover.child())
+        {
+            draw_at(&snapshot, &child, at);
+        }
     }
     let node = snapshot.to_node().ok_or_else(|| Error::Shot("the window drew nothing".into()))?;
     let renderer =
         window.renderer().ok_or_else(|| Error::Shot("the window has no renderer".into()))?;
     let texture: gdk::Texture = renderer.render_texture(&node, None);
     texture.save_to_png(path).map_err(|error| Error::Shot(format!("{}: {error}", path.display())))
+}
+
+/// `widget` drawn into `snapshot` with its top left at `at`.
+fn draw_at(snapshot: &gtk::Snapshot, widget: &gtk::Widget, at: (f32, f32)) {
+    let (width, height) = (f64::from(widget.width()), f64::from(widget.height()));
+    snapshot.save();
+    snapshot.translate(&graphene::Point::new(at.0, at.1));
+    gtk::WidgetPaintable::new(Some(widget)).snapshot(snapshot, width, height);
+    snapshot.restore();
+}
+
+/// The popovers open under `widget`: surfaces of their own, which a
+/// shot puts where the desktop shows them.
+fn popovers(widget: &gtk::Widget) -> Vec<gtk::Popover> {
+    let mut found = Vec::new();
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        match next.downcast_ref::<gtk::Popover>() {
+            Some(popover) if popover.is_visible() => found.push(popover.clone()),
+            Some(_) => {}
+            None => found.extend(popovers(&next)),
+        }
+        child = next.next_sibling();
+    }
+    found
+}
+
+/// Where `popover`'s child is in a shot of `window` whose bar starts at
+/// `origin`: the popup's place on the window's surface, past each
+/// surface's own margins.
+fn popover_place(
+    window: &gtk::Window,
+    popover: &gtk::Popover,
+    origin: (f32, f32),
+) -> Option<(f32, f32)> {
+    let popup = popover.surface()?.downcast::<gdk::Popup>().ok()?;
+    let child = popover.child()?;
+    let inside = child.compute_point(popover, &graphene::Point::zero())?;
+    let (popover_x, popover_y) = popover.surface_transform();
+    let (window_x, window_y) = window.surface_transform();
+    let x = f64::from(popup.position_x()) + popover_x - window_x + f64::from(inside.x());
+    let y = f64::from(popup.position_y()) + popover_y - window_y + f64::from(inside.y());
+    Some((x as f32 - origin.0, y as f32 - origin.1))
 }
 
 /// Where the bar's top left is in the window's surface: past the frame and

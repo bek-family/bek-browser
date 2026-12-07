@@ -13,8 +13,8 @@ publish = false
 [workspace.dependencies]
 # Bek's own engine, as the phone draws with it: the element tree (bek-dom,
 # through `page`), its painter and the canvas.
-page = { package = "bek-page", git = "https://github.com/bek-family/bek-sdk", rev = "5cfb0e2ce1174c48b31193a4f6752a026c85c36d" }
-render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk", rev = "5cfb0e2ce1174c48b31193a4f6752a026c85c36d" }
+page = { package = "bek-page", git = "https://github.com/bek-family/bek-sdk", rev = "4c35564126d2f063d6fdd706016553972cd6f51a" }
+render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk", rev = "4c35564126d2f063d6fdd706016553972cd6f51a" }
 # Linux: the window, and WebKit for the web.
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_20"] }
 webkit = { package = "webkit6", version = "0.6.1", features = ["v2_50"] }
