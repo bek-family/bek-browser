@@ -74,7 +74,7 @@ impl Window {
         if let Err(error) = shown {
             eprintln!("bek-browser: {error}");
         }
-        self.redraw_popup = true;
+        self.redraws.popup = true;
     }
 
     /// The mouse over the open popup: an item acts when released over it.
@@ -94,7 +94,7 @@ impl Window {
             }
             Pointer::Move | Pointer::Leave => {
                 let at = (action == Pointer::Move).then_some(at);
-                self.redraw_popup |= popup.hover(&mut self.fonts, at).1;
+                self.redraws.popup |= popup.hover(&mut self.fonts, at).1;
                 Vec::new()
             }
         };

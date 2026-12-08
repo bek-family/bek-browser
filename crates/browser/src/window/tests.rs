@@ -56,15 +56,12 @@ fn tab_at(window: &Window, place: usize) -> ((f32, f32), (f32, f32)) {
 }
 
 #[test]
-fn a_blank_window_starts_with_the_field_ready() {
+fn a_window_of_no_address_starts_on_the_start_page_the_field_ready() {
     let mut window = Window::with_files(&[], no_files).unwrap();
-    let blank = BLANK.to_owned();
     let effects = window.start();
-    assert_eq!(
-        effects,
-        [Effect::Open { tab: TabId(1), uri: blank }, Effect::Show(TabId(1)), Effect::FocusBar]
-    );
+    assert_eq!(effects, [Effect::OpenApp(TabId(1)), Effect::Show(TabId(1)), Effect::FocusBar]);
     assert_eq!(window.editing().map(Field::text), Some(""));
+    assert!(window.shows_app(TabId(1)) || window.starts.contains(&TabId(1)));
 }
 
 #[test]
@@ -95,7 +92,8 @@ fn each_address_opens_a_tab_in_order_the_first_in_front() {
 
 #[test]
 fn what_is_typed_is_loaded_on_enter_and_the_page_gets_the_keyboard() {
-    let mut window = window(None);
+    let mut window = window(Some("https://example.com/"));
+    shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
     window.handle(Event::Text("bek.uz".into()));
     let uri = "https://bek.uz".to_owned();
     assert_eq!(
@@ -119,11 +117,8 @@ fn escape_gives_up_what_was_typed() {
 fn ctrl_t_opens_a_tab_and_ctrl_w_closes_it_then_the_window() {
     let mut window = window(Some("https://example.com/"));
     let opened = shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
-    let (tab, blank) = (TabId(2), BLANK.to_owned());
-    assert_eq!(
-        opened.effects,
-        [Effect::Open { tab, uri: blank }, Effect::Show(tab), Effect::FocusBar]
-    );
+    let tab = TabId(2);
+    assert_eq!(opened.effects, [Effect::OpenApp(tab), Effect::Show(tab), Effect::FocusBar]);
     let closed = shortcut(&mut window, Key::Character('w'), Modifiers::CONTROL).effects;
     assert_eq!(closed, [Effect::Close(tab), Effect::Show(TabId(1)), Effect::FocusPage(TabId(1))]);
     let last = shortcut(&mut window, Key::Character('w'), Modifiers::CONTROL).effects;
@@ -363,4 +358,37 @@ fn a_download_that_starts_shows_the_list_and_a_finished_one_opens() {
     let release = Pointer::Release { button: Button::Primary };
     let opened = window.handle(Event::PopupPointer { action: release, at: (80.0, 60.0) });
     assert_eq!(opened.effects, [Effect::ClosePopup, Effect::OpenFile("/d/a.zip".into())]);
+}
+
+#[test]
+fn the_start_page_gives_way_to_a_site_typed_and_comes_back_for_a_new_tab() {
+    let mut window = window(None);
+    window.handle(Event::Text("bek.uz".into()));
+    let uri = "https://bek.uz".to_owned();
+    let effects = key(&mut window, Key::Enter);
+    assert_eq!(effects[..2], [Effect::Close(TabId(1)), Effect::Open { tab: TabId(1), uri }]);
+    let start = window.start_page.outline().join("\n");
+    assert!(start.contains("Your apps") && start.contains("Store"), "{start}");
+}
+
+#[test]
+fn an_app_not_installed_says_so_in_its_tab() {
+    let window = window(Some("bek://nowhere"));
+    assert!(window.shows_app(TabId(1)));
+    assert_eq!(window.tabs().current().address, "bek://nowhere");
+}
+
+#[test]
+fn a_sites_own_app_is_offered_and_opened_in_its_tab() {
+    let mut window = window(Some("https://bek.uz/"));
+    let link = Some("https://bek.uz/todo.wasm".to_owned());
+    window.handle(Event::Page { tab: TabId(1), news: News::AppLink(link) });
+    assert!(window.outline().join("\n").contains("Open as app"));
+    drawn(&mut window);
+    let opened = click(&mut window, (1080.0, 62.0));
+    assert_eq!(opened[..2], [Effect::Close(TabId(1)), Effect::OpenApp(TabId(1))], "{opened:?}");
+    assert_eq!(window.tabs().current().address, "https://bek.uz/todo.wasm");
+    let page = News::AppLink(Some("https://bek.uz/page.html".into()));
+    window.handle(Event::Page { tab: TabId(1), news: page });
+    assert_eq!(window.tabs().current().app_link, None, "only an app is offered");
 }

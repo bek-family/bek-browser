@@ -3,7 +3,7 @@
 //! back or forward, made larger or smaller, printed, inspected.
 
 use super::{Effect, Focus, Way, Window};
-use crate::address::{self, BLANK};
+use crate::address;
 use crate::field::Field;
 use crate::keys::Command;
 use crate::popup::Kind;
@@ -75,8 +75,9 @@ impl Window {
     /// A blank tab opened after the one in front, its field ready.
     pub(super) fn new_tab(&mut self) -> Vec<Effect> {
         let mut effects = self.close_find();
-        let tab = self.tabs.open(BLANK);
-        effects.extend([Effect::Open { tab, uri: BLANK.to_owned() }, Effect::Show(tab)]);
+        let tab = self.tabs.open(address::START);
+        effects.extend(self.open_page(tab, address::START));
+        effects.push(Effect::Show(tab));
         effects.extend(self.edit_address());
         effects
     }
@@ -86,6 +87,7 @@ impl Window {
     pub(super) fn close_tab(&mut self, id: TabId) -> Vec<Effect> {
         let was_front = self.tabs.current().id == id;
         self.apps.remove(&id);
+        self.starts.remove(&id);
         let mut effects: Vec<Effect> = self
             .prompts
             .forget(id)

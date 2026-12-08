@@ -10,11 +10,13 @@
 //! wheel, down; up for less than 0), `wait MS`, `shot NAME` (into
 //! `target/try/NAME.png`), `windows` (the names of the windows shown).
 //!
-//! `--serve` serves `tests` over HTTP on this machine for the run
-//! (Python's `http.server`), and `{server}` in `--open`'s addresses is its
-//! address (`{server}/pages/b2.html`, `{server}/apps/counter.wasm`): what
-//! only a site does — a download, a site's icon, an app fetched — is tried
-//! there.
+//! `--serve` serves `target/serve` over HTTP on this machine for the run
+//! (Python's `http.server`): the test pages and apps, and a store's
+//! repository of the test apps (`serve.rs`), which the browser is told of;
+//! `{server}` in `--open`'s addresses is its address
+//! (`{server}/pages/b2.html`, `{server}/apps/counter.wasm`). What only a
+//! site does — a download, a site's icon, an app fetched, the store — is
+//! tried there. The browser keeps its data under `target/try` for the run.
 //!
 //! xdotool types what the keyboard has no key for by remapping a key for
 //! a moment, which Xvfb's clients do not always see in time: letters
@@ -54,15 +56,16 @@ struct Session {
 pub fn run(arguments: &[String]) -> Result {
     let (mut options, steps) = split(arguments);
     let mut server = None;
+    let mut repository = None;
     if let Some(at) = options.iter().position(|option| option == "--serve") {
         options.remove(at);
-        let (child, address) = serve()?;
-        server = Some(child);
+        let (child, address, named) = serve()?;
+        (server, repository) = (Some(child), Some(named));
         for option in &mut options {
             *option = option.replace("{server}", &address);
         }
     }
-    let result = Session::start(&options).and_then(|mut session| {
+    let result = Session::start(&options, repository.as_deref()).and_then(|mut session| {
         let done = steps.iter().try_for_each(|step| session.step(step));
         session.end();
         done
@@ -74,15 +77,16 @@ pub fn run(arguments: &[String]) -> Result {
     result
 }
 
-/// `tests` served over HTTP on a port no one holds: the server, and its
-/// address.
-fn serve() -> Result<(Child, String)> {
+/// `target/serve` made and served over HTTP on a port no one holds: the
+/// server, its address, and the file naming its repository.
+fn serve() -> Result<(Child, String, PathBuf)> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-    let pages = root().join("tests");
+    let address = format!("http://127.0.0.1:{port}");
+    let (folder, repository) = crate::serve::prepare(&address)?;
     let server = Command::new("python3")
         .args(["-I", "-m", "http.server", &port.to_string(), "--bind", "127.0.0.1"])
         .arg("--directory")
-        .arg(&pages)
+        .arg(&folder)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
@@ -93,7 +97,7 @@ fn serve() -> Result<(Child, String)> {
         }
         sleep(Duration::from_millis(50));
     }
-    Ok((server, format!("http://127.0.0.1:{port}")))
+    Ok((server, address, repository))
 }
 
 /// The browser's own arguments (`--theme`, and `--open`'s addresses), and
@@ -118,7 +122,7 @@ fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 impl Session {
-    fn start(options: &[String]) -> Result<Self> {
+    fn start(options: &[String], repository: Option<&Path>) -> Result<Self> {
         let display = free_display();
         let xvfb = Command::new("Xvfb")
             .args([display.as_str(), "-screen", "0", SCREEN, "-nolisten", "tcp"])
@@ -126,7 +130,9 @@ impl Session {
             .spawn()?;
         let out = root().join("target/try");
         let raw = out.join("raw");
-        let _ = std::fs::remove_dir_all(&raw);
+        for emptied in [raw.clone(), out.join("data"), out.join("config")] {
+            let _ = std::fs::remove_dir_all(emptied);
+        }
         std::fs::create_dir_all(&raw)?;
         wait_for(&Path::new("/tmp/.X11-unix").join(format!("X{}", &display[1..])), START)?;
         let bus = Command::new("dbus-run-session")
@@ -137,6 +143,12 @@ impl Session {
             .arg(&raw)
             .env("DISPLAY", &display)
             .env("GDK_BACKEND", "x11")
+            // What the browser keeps, apart from the person's: emptied for
+            // each run. What it compiles is kept from one run to the next.
+            .env("XDG_DATA_HOME", out.join("data"))
+            .env("XDG_CONFIG_HOME", out.join("config"))
+            .env("XDG_CACHE_HOME", root().join("target/cache"))
+            .envs(repository.map(|named| ("BEK_BROWSER_REPOSITORY", named)))
             .stderr(Stdio::null())
             .spawn()?;
         let window =

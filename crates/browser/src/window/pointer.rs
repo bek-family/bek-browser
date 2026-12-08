@@ -26,7 +26,7 @@ impl Window {
             Pointer::Move => self.moved(at),
             Pointer::Leave => {
                 let (cursor, changed) = self.chrome.hover(&mut self.fonts, None);
-                self.redraw |= changed;
+                self.redraws.bar |= changed;
                 Outcome::taken(self.set_cursor(cursor))
             }
         }
@@ -127,6 +127,7 @@ impl Window {
             Control::Reload => self.go(Way::Reload),
             Control::Stop => self.go(Way::Stop),
             Control::ZoomReset => self.command(Command::ZoomReset),
+            Control::OpenAsApp => self.open_as_app(),
             Control::Menu => self.toggle_popup(Kind::Menu),
             Control::Downloads => self.toggle_popup(Kind::Downloads),
             Control::FindPrevious => self.find_again(false),
@@ -137,6 +138,21 @@ impl Window {
             Control::Window(button) => vec![Effect::Window(button)],
             Control::Tab(_) | Control::Address | Control::FindField => Vec::new(),
         }
+    }
+
+    /// The app the page in front says is its own, opened in its tab.
+    fn open_as_app(&mut self) -> Vec<Effect> {
+        let tab = self.tabs.current().id;
+        let Some(link) = self.tabs.current().app_link.clone() else {
+            return Vec::new();
+        };
+        if let Some(shown) = self.tabs.get_mut(tab) {
+            shown.address.clone_from(&link);
+            shown.app_link = None;
+        }
+        let mut effects = self.load_in(tab, &link);
+        effects.push(Effect::FocusPage(tab));
+        effects
     }
 
     /// The pointer moved: what is under it hovered; a held tab dragged
@@ -154,7 +170,7 @@ impl Window {
         if moved {
             self.refresh();
         }
-        self.redraw |= changed;
+        self.redraws.bar |= changed;
         Outcome::taken(self.set_cursor(cursor))
     }
 

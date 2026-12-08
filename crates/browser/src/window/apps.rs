@@ -17,6 +17,7 @@ impl Window {
     /// window to send [`super::Event::Tick`]: an app's component has come,
     /// an app's fetch has its answer.
     pub fn set_waker(&mut self, waker: Waker) {
+        self.store.set_waker(Arc::clone(&waker));
         self.waker = waker;
     }
 
@@ -37,7 +38,9 @@ impl Window {
     /// pixels a pixel of the window's, at the tab's zoom.
     pub fn draw_app(&mut self, tab: TabId, canvas: &mut Canvas, dark: bool, scale: f32) {
         let zoom = self.tabs.all().iter().find(|shown| shown.id == tab).map(|shown| shown.zoom);
-        if let (Some(app), Some(zoom)) = (self.apps.get_mut(&tab), zoom) {
+        if self.starts.contains(&tab) {
+            self.start_page.draw(canvas, &mut self.fonts, dark, scale);
+        } else if let (Some(app), Some(zoom)) = (self.apps.get_mut(&tab), zoom) {
             app.draw(canvas, &mut self.app_fonts, dark, (scale, zoom));
         }
     }
@@ -55,28 +58,52 @@ impl Window {
     /// hidden app is not drawn.
     pub fn take_app_redraw(&mut self) -> Option<TabId> {
         let tab = self.tabs.current().id;
-        let changed = self.apps.get_mut(&tab).is_some_and(AppTab::take_redraw);
+        let start = self.starts.contains(&tab) && std::mem::take(&mut self.redraws.start);
+        let changed = start || self.apps.get_mut(&tab).is_some_and(AppTab::take_redraw);
         changed.then_some(tab)
     }
 
-    /// The page for `uri` made for `tab`: the app, or a web page.
+    /// The page for `uri` made for `tab`: the start page, an app (one
+    /// installed, by its name, or a component), or a web page.
     pub(super) fn open_page(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
-        if address::is_app(uri) {
-            self.apps.insert(tab, AppTab::open(uri, Arc::clone(&self.waker)));
-            vec![Effect::OpenApp(tab)]
-        } else {
-            vec![Effect::Open { tab, uri: uri.to_owned() }]
+        if uri == address::START {
+            self.starts.insert(tab);
+            self.show_start();
+            return vec![Effect::OpenApp(tab)];
         }
+        if !address::is_app(uri) {
+            return vec![Effect::Open { tab, uri: uri.to_owned() }];
+        }
+        let waker = Arc::clone(&self.waker);
+        let app = match address::installed_app(uri) {
+            Some(name) => match (self.store.source(name), self.store.find(name)) {
+                (Some(source), Some(kept)) => {
+                    AppTab::allowed(&source, Some(kept.allowed.clone()), waker)
+                }
+                _ => AppTab::failed(uri, &format!("{name} is not installed"), waker),
+            },
+            None => AppTab::open(uri, waker),
+        };
+        self.apps.insert(tab, app);
+        vec![Effect::OpenApp(tab)]
+    }
+
+    /// Whether `tab` shows a page the window draws: an app's, or the start
+    /// page.
+    fn native(&self, tab: TabId) -> bool {
+        self.apps.contains_key(&tab) || self.starts.contains(&tab)
     }
 
     /// `tab` sent to `uri`: a web page goes there; a tab changing kind
     /// has its page made again, of the other kind.
     pub(super) fn load_in(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
-        let (was_app, is_app) = (self.apps.contains_key(&tab), address::is_app(uri));
+        let is_app = address::is_app(uri) || uri == address::START;
+        let was_app = self.native(tab);
         if !was_app && !is_app {
             return vec![Effect::Load { tab, uri: uri.to_owned() }];
         }
         self.apps.remove(&tab);
+        self.starts.remove(&tab);
         let mut effects = if was_app && is_app { Vec::new() } else { vec![Effect::Close(tab)] };
         let opened = self.open_page(tab, uri);
         if !(was_app && is_app) {
@@ -105,6 +132,9 @@ impl Window {
 
     /// What a person did to the app in `tab`.
     pub(super) fn app_input(&mut self, tab: TabId, input: AppInput) -> Outcome {
+        if self.starts.contains(&tab) {
+            return self.start_input(tab, &input);
+        }
         let Some(app) = self.apps.get_mut(&tab) else {
             return Outcome::default();
         };
@@ -116,6 +146,9 @@ impl Window {
     /// The apps woken: a component come is started, the app in front
     /// answers what it has to; their titles kept on their tabs.
     pub(super) fn tick(&mut self) -> Outcome {
+        if self.store.poll() {
+            self.show_start();
+        }
         let front = self.tabs.current().id;
         let now = Instant::now();
         for (tab, app) in &mut self.apps {

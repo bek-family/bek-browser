@@ -45,6 +45,8 @@ pub struct Tab {
     /// Whether its connection's certificate is trusted; false once one
     /// was opened anyway.
     pub trusted: bool,
+    /// The Bek app the page says is its own (`<link rel="bek-app">`).
+    pub app_link: Option<String>,
 }
 
 impl Tab {
@@ -60,6 +62,7 @@ impl Tab {
             icon_serial: 0,
             zoom: NORMAL_ZOOM,
             trusted: true,
+            app_link: None,
         }
     }
 

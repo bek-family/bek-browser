@@ -14,19 +14,30 @@ const DEFAULT_LOCALE: &str = "en-US";
 /// The languages Bek apps are written in; another falls back to English.
 const LANGUAGES: [&str; 3] = ["en", "uz", "ru"];
 
-/// What an app starts with, its manifest saying what it may do.
-pub fn setup(manifest: Option<&Manifest>, locale: &str, dark: bool, waker: Waker) -> Setup {
+/// What an app starts with: what its manifest says it may do, less what
+/// the person took back (`allowed`, for an app installed from the store).
+pub fn setup(
+    manifest: Option<&Manifest>,
+    allowed: Option<&[String]>,
+    (locale, dark): (&str, bool),
+    waker: Waker,
+) -> Setup {
     let name = manifest.map_or("unnamed", |manifest| manifest.name.as_str());
     let language = locale.split('-').next().unwrap_or("en");
-    let shared = manifest.is_some_and(|manifest| manifest.needs("files")).then(shared_folder);
+    let may = |need: &str| allowed.is_none_or(|allowed| allowed.iter().any(|kept| kept == need));
+    let mut needs = manifest.map(|manifest| manifest.needs.clone()).unwrap_or_default();
+    needs.retain(|need| may(need));
+    let shared = needs.iter().any(|need| need == "files").then(shared_folder);
+    let origins =
+        manifest.filter(|_| may("network")).map(|m| m.network.clone()).unwrap_or_default();
     Setup {
         data: data_folder().join("apps").join(name),
         context: context(locale, dark, language),
-        needs: manifest.map(|manifest| manifest.needs.clone()).unwrap_or_default(),
+        needs,
         alarm: AlarmState::default(),
         woken: false,
         network: Network::new(&[], false, waker),
-        origins: manifest.map(|manifest| manifest.network.clone()).unwrap_or_default(),
+        origins,
         shared,
         cameras: Cameras::default(),
         own_files: None,

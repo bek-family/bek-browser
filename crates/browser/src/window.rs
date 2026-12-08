@@ -11,8 +11,9 @@ mod keyboard;
 mod pages;
 mod pointer;
 mod popups;
+mod start;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -28,6 +29,8 @@ use crate::field_view;
 use crate::input::{Cursor, Pointer};
 use crate::popup::Popup;
 use crate::prompts::Prompts;
+use crate::start::StartPage;
+use crate::store::Store;
 use crate::tabs::{TabId, Tabs};
 
 /// What the keyboard is in.
@@ -57,6 +60,15 @@ enum Press {
     Selecting,
 }
 
+/// What has changed since the platform's window last drew it: the bar,
+/// the popup, the start page.
+#[derive(Clone, Copy, Debug)]
+struct Redraws {
+    bar: bool,
+    popup: bool,
+    start: bool,
+}
+
 /// A browser window: its tabs, its bar, and what the keyboard is in.
 pub struct Window {
     tabs: Tabs,
@@ -77,12 +89,15 @@ pub struct Window {
     popup: Option<Popup>,
     /// The tabs that show apps, and the apps.
     apps: HashMap<TabId, AppTab>,
+    /// The tabs that show the start page, the page, and the store it shows.
+    starts: HashSet<TabId>,
+    start_page: StartPage,
+    store: Store,
     waker: Waker,
     press: Option<Press>,
     cursor: Cursor,
     maximized: bool,
-    redraw: bool,
-    redraw_popup: bool,
+    redraws: Redraws,
     exists: fn(&Path) -> bool,
 }
 
@@ -105,7 +120,7 @@ impl Window {
     pub fn with_files(addresses: &[String], exists: fn(&Path) -> bool) -> Result<Self, Error> {
         let uris: Vec<String> =
             addresses.iter().filter_map(|text| address::resolve(text, exists)).collect();
-        let mut tabs = Tabs::new(uris.first().map_or(BLANK, String::as_str));
+        let mut tabs = Tabs::new(uris.first().map_or(address::START, String::as_str));
         for uri in uris.iter().skip(1) {
             tabs.open(uri);
         }
@@ -123,12 +138,14 @@ impl Window {
             downloads: Downloads::default(),
             popup: None,
             apps: HashMap::new(),
+            starts: HashSet::new(),
+            start_page: StartPage::new()?,
+            store: Store::of_desktop(Arc::new(|| {})),
             waker: Arc::new(|| {}),
             press: None,
             cursor: Cursor::Default,
             maximized: false,
-            redraw: true,
-            redraw_popup: false,
+            redraws: Redraws { bar: true, popup: false, start: true },
             exists,
         };
         window.refresh();
@@ -144,7 +161,7 @@ impl Window {
             opened.iter().flat_map(|(tab, uri)| self.open_page(*tab, uri)).collect();
         let front = self.tabs.current().clone();
         effects.push(Effect::Show(front.id));
-        if front.address == BLANK {
+        if front.address == BLANK || front.address == address::START {
             effects.extend(self.edit_address());
         } else {
             effects.push(Effect::FocusPage(front.id));
@@ -185,12 +202,12 @@ impl Window {
     /// Whether the bar has changed since it was last asked: the platform's
     /// window draws it again when it has.
     pub fn take_redraw(&mut self) -> bool {
-        std::mem::take(&mut self.redraw)
+        std::mem::take(&mut self.redraws.bar)
     }
 
     /// Whether the open popup has changed since it was last asked.
     pub fn take_popup_redraw(&mut self) -> bool {
-        std::mem::take(&mut self.redraw_popup)
+        std::mem::take(&mut self.redraws.popup)
     }
 
     /// How tall the bar is now: taller while a row is open below the
@@ -307,7 +324,7 @@ impl Window {
             eprintln!("bek-browser: {error}");
         }
         self.refresh_popup();
-        self.redraw = true;
+        self.redraws.bar = true;
     }
 }
 

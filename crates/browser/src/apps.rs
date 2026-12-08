@@ -16,7 +16,9 @@ use apphost::{App, Manifest};
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
+pub use self::desk::{data_folder, locale};
 pub use self::input::AppInput;
+pub use self::load::engine;
 use crate::view::View;
 
 /// How wide an app's page is: the phone's page (536 pixels, the screen of
@@ -56,6 +58,8 @@ pub struct AppTab {
     dark: bool,
     redraw: bool,
     waker: Waker,
+    /// What the person lets it do, for an app installed from the store.
+    allowed: Option<Vec<String>>,
 }
 
 impl AppTab {
@@ -63,7 +67,24 @@ impl AppTab {
     /// `waker` when it is done.
     #[must_use]
     pub fn open(uri: &str, waker: Waker) -> Self {
-        let state = State::Loading(load::spawn(uri.to_owned(), Arc::clone(&waker)));
+        Self::allowed(uri, None, waker)
+    }
+
+    /// The app installed at `uri`, let do only what `allowed` says, if
+    /// anything is said.
+    #[must_use]
+    pub fn allowed(uri: &str, allowed: Option<Vec<String>>, waker: Waker) -> Self {
+        let coming = load::spawn(uri.to_owned(), Arc::clone(&waker));
+        Self::open_with(uri, coming, allowed, waker)
+    }
+
+    fn open_with(
+        uri: &str,
+        coming: Receiver<Result<Vec<u8>, String>>,
+        allowed: Option<Vec<String>>,
+        waker: Waker,
+    ) -> Self {
+        let state = State::Loading(coming);
         let viewport = Viewport::new(Rect::new(0.0, 0.0, 0.0, 0.0), false);
         Self {
             uri: uri.to_owned(),
@@ -76,7 +97,18 @@ impl AppTab {
             dark: false,
             redraw: true,
             waker,
+            allowed,
         }
+    }
+
+    /// A tab that cannot show the app at `uri`, saying `why`.
+    #[must_use]
+    pub fn failed(uri: &str, why: &str, waker: Waker) -> Self {
+        let (sender, coming) = std::sync::mpsc::channel();
+        let _ = sender.send(Err(why.to_owned()));
+        let mut app = Self::open_with(uri, coming, None, waker);
+        app.poll();
+        app
     }
 
     /// The app started once its component has come: whether it changed.
@@ -175,7 +207,7 @@ impl AppTab {
     /// The app started again from its component, its store kept.
     #[must_use]
     pub fn reloaded(&self) -> Self {
-        Self::open(&self.uri, Arc::clone(&self.waker))
+        Self::allowed(&self.uri, self.allowed.clone(), Arc::clone(&self.waker))
     }
 
     /// The page's Back: whether it took it.
@@ -200,10 +232,12 @@ impl AppTab {
 
     fn start(&mut self, bytes: &[u8]) -> Result<App, String> {
         let manifest = Manifest::of_component(bytes).ok();
-        let (locale, language) = desk::locale();
+        let (locale, language) = locale();
         self.title = manifest.as_ref().map(|manifest| manifest.title(&language).to_owned());
-        let setup = desk::setup(manifest.as_ref(), &locale, self.dark, Arc::clone(&self.waker));
-        let engine = load::engine()?;
+        let waker = Arc::clone(&self.waker);
+        let setup =
+            desk::setup(manifest.as_ref(), self.allowed.as_deref(), (&locale, self.dark), waker);
+        let engine = engine()?;
         App::start(&engine, bytes, setup).map_err(|error| error.to_string())
     }
 
@@ -226,7 +260,7 @@ impl AppTab {
     /// The app told of the desktop's new theme.
     fn theme_changed(&mut self) {
         if let State::Running(app) = &mut self.state {
-            let (_, language) = desk::locale();
+            let (_, language) = locale();
             app.set_system(desk::system(self.dark, &language));
             app.refresh();
             self.update();

@@ -17,6 +17,11 @@ use crate::shell::Shell;
 
 /// How many matches finding counts at most.
 const MOST_MATCHES: u32 = 1000;
+/// What finds the Bek app a page says is its own, once it has loaded, and
+/// tells the browser: its address, or nothing.
+const FIND_APP_LINK: &str = "(() => { \
+    const link = document.querySelector('link[rel~=\"bek-app\"][href]'); \
+    window.webkit.messageHandlers.bekApp.postMessage(link ? link.href : ''); })();";
 
 /// A page made for `tab`, put in the stack, and sent to `uri`.
 pub fn open(shell: &Rc<Shell>, tab: TabId, uri: &str) {
@@ -40,6 +45,7 @@ fn show(shell: &Rc<Shell>, tab: TabId, page: &webkit::WebView) {
     let told = Rc::downgrade(shell);
     report(&told, tab, page);
     behave(&told, tab, page);
+    app_link(&told, tab, page);
     questions::listen(&told, tab, page);
     shell.stack.add_child(page);
     shell.pages.borrow_mut().insert(tab, page.clone());
@@ -102,7 +108,10 @@ fn behave(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
     let told = shell.clone();
     page.connect_create(move |page, _| {
         let shell = told.upgrade()?;
-        let made = webkit::WebView::builder().related_view(page).build();
+        // Its scripts of its own, so that what it tells is its own tab's.
+        let scripts = webkit::UserContentManager::new();
+        let made =
+            webkit::WebView::builder().related_view(page).user_content_manager(&scripts).build();
         shell.adopting.replace(Some(made.clone()));
         shell.send(Event::Page { tab, news: News::Created });
         Some(made.upcast())
@@ -129,6 +138,27 @@ fn behave(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
         }
         page.load_alternate_html(&error_page::failed(uri, error.message()), uri, None);
         true
+    });
+}
+
+/// The Bek app `page` says is its own, told to the core each time a page
+/// of it loads.
+fn app_link(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
+    let Some(scripts) = page.user_content_manager() else {
+        return;
+    };
+    scripts.register_script_message_handler("bekApp", None);
+    scripts.add_script(&webkit::UserScript::new(
+        FIND_APP_LINK,
+        webkit::UserContentInjectedFrames::TopFrame,
+        webkit::UserScriptInjectionTime::End,
+        &[],
+        &[],
+    ));
+    let told = shell.clone();
+    scripts.connect_script_message_received(Some("bekApp"), move |_, value| {
+        let link = value.to_str().to_string();
+        tell(&told, tab, News::AppLink((!link.is_empty()).then_some(link)));
     });
 }
 

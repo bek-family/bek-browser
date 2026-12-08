@@ -12,6 +12,7 @@
 //!   the steps (`drive.rs` lists them).
 
 mod drive;
+mod serve;
 
 use std::error::Error;
 use std::path::{Path, PathBuf};

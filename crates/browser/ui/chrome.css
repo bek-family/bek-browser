@@ -99,6 +99,15 @@
   background: var(--hover); color: var(--on-bar-muted);
 }
 
+/* A site's own Bek app, offered: opened in the tab when clicked. */
+.app-link {
+  display: flex; flex-direction: row; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 12px; cursor: pointer;
+  background: var(--accent); color: var(--on-accent);
+}
+.app-link x-icon { font-size: 15px; }
+.app-link span { font-size: 12px; white-space: nowrap; }
+
 /* How far the page has loaded: a line along the toolbar's foot. */
 .progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; }
 .progress .done { height: 2px; background: var(--accent); }

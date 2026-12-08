@@ -77,6 +77,7 @@ impl Window {
             }
             News::Zoom(percent) => tab.zoom = percent,
             News::Trusted(trusted) => tab.trusted = trusted,
+            News::AppLink(link) => tab.app_link = link.filter(|link| crate::address::is_app(link)),
             _ => {}
         }
     }

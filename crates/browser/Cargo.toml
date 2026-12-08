@@ -10,8 +10,11 @@ publish.workspace = true
 [dependencies]
 apphost.workspace = true
 jiff.workspace = true
+package.workspace = true
 page.workspace = true
 render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 ureq.workspace = true
 

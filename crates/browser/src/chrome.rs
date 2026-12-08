@@ -43,6 +43,7 @@ pub enum Control {
     Stop,
     Address,
     ZoomReset,
+    OpenAsApp,
     Downloads,
     Menu,
     FindField,
@@ -98,6 +99,7 @@ struct Parts {
     address: NodeId,
     security: NodeId,
     zoom: NodeId,
+    app_link: NodeId,
     downloads: NodeId,
     menu: NodeId,
     progress: NodeId,
@@ -201,6 +203,7 @@ impl Chrome {
             "stop" => Control::Stop,
             "address" => Control::Address,
             "zoom-reset" => Control::ZoomReset,
+            "open-as-app" => Control::OpenAsApp,
             "downloads" => Control::Downloads,
             "menu" => Control::Menu,
             "find-field" => Control::FindField,
@@ -348,6 +351,7 @@ impl Chrome {
         view.show(parts.progress, tab.loading)?;
         view.show(parts.zoom, tab.zoom != crate::tabs::NORMAL_ZOOM)?;
         view.show(parts.downloads, shown.downloads)?;
+        view.show(parts.app_link, tab.app_link.is_some() && !editing)?;
         Ok(())
     }
 
@@ -388,6 +392,7 @@ impl Parts {
             address: view.find("address")?,
             security: view.find("security")?,
             zoom: view.find("zoom")?,
+            app_link: view.find("app-link")?,
             downloads: view.find("downloads")?,
             menu: view.find("menu")?,
             progress: view.find("progress")?,

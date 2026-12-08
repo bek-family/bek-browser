@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B4.**
+**Joriy sprint: B5.**
 
 ## B0 — Poydevor
 
@@ -145,14 +145,42 @@ g'ildirak va sudrash), Python todo (sovuq kompilyatsiya paytida tab
 | B4-1 | Registry: format, joyi, yuklash |
 | B4-2 | O'rnatish, yangilash, o'chirish; SHA-256 va imzo |
 | B4-3 | Ilova ruxsatlari sahifasi |
-| B4-4 | Boshlang'ich sahifa: store, o'rnatilganlar, so'nggi saytlar |
+| B4-4 | Boshlang'ich sahifa: store, o'rnatilganlar (so'nggi saytlar B5-1'ga — tarix bilan) |
 | B4-5 | `<link rel="bek-app">` ko'prigi: manzil satrida "Ilova sifatida ochish" |
+
+**Holati (2026-12-08): yopildi.** Store telefonnikidek: repozitoriya fayli
+(`url:`, `key:`) — `BEK_BROWSER_REPOSITORY` yoki
+`~/.config/bek-browser/repository`; `index.json` va uning imzosi
+(`index.sig`, Ed25519) fon oqimida olinadi, imzo turmasa — rad. O'rnatish:
+paket olinadi, `Entry::check` (hajm, SHA-256, nashriyot imzosi, manifest)
+dan o'tsa `packages/<nom>.wasm`'ga yoziladi va kompilyatsiya qilinadi;
+`installed.json` — versiya, nashriyot, so'zlari, `needs` va ruxsat
+berilganlari. Yangilash — indeksdagi versiya yangiroq bo'lsa. Yangi tab
+`bek://start`: o'rnatilganlar (harfli plitka, rangi nomdan), store qatorlari
+(Install / Installing… / Open / Update / Try again), ilova sahifasi —
+nimalar qila olishi (switch, olib qo'yilsa ilova shusiz ishga tushadi:
+`network` o'chsa manzillari ham), Open, Remove (ikki bosish, ma'lumotlari
+bilan). `bek://<nom>` o'rnatilgan ilovani ochadi. Sayt
+`<link rel="bek-app" href>` bilan o'z ilovasini aytsa, manzil satrida
+"Open as app" chiqadi (WebKit user script → `bekApp` xabari). Sinov: 83 unit
+test (mahalliy HTTP repozitoriyadan o'rnatish va o'chirish, boshqa kalit
+imzosi rad etiladi); `cargo xtask try --serve` endi sinov repozitoriyasini
+ham beradi (test kalitlari bilan imzolangan, `target/serve`) va brauzer
+ma'lumotlarini `target/try`'da saqlaydi: store ro'yxati, Install, plitkadan
+ochish, ilova sahifasi, ruxsatni o'chirish, ikki bosishda o'chirish,
+qorong'i mavzu, "Open as app". `cargo deny`: rustls olib kelgan ISC va
+CDLA qaytdi; RUSTSEC-2026-0620 (curve25519-dalek'ning AVX-512 backend'i,
+faqat nightly'da quriladi) sababi bilan e'tiborsiz.
+
+**Ochiq qolganlar:** ochiq repozitoriya yo'q — qaysi ilovalar va qayerda
+(masalan, bek-family'ning GitHub Pages'i) e'lon qilinishi egasining
+qarori; brauzer sozlanmagan bo'lsa store "No store yet" deydi.
 
 ## B5 — Brauzer asoslari
 
 | ID | Ish |
 |---|---|
-| B5-1 | Tarix va manzil satrida takliflar |
+| B5-1 | Tarix va manzil satrida takliflar; boshlang'ich sahifada so'nggi saytlar |
 | B5-2 | Xatcho'plar |
 | B5-3 | Sessiyani tiklash |
 | B5-4 | Sozlamalar: qidiruv tizimi, mavzu, til, ma'lumotlarni tozalash |

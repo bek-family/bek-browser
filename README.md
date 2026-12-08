@@ -45,10 +45,30 @@ everything is drawn at the screen's density and the tab's zoom. The plan and the
 | B1 | The bar: tabs, the address field, buttons, keys — **done** |
 | B2 | Web tabs: titles, icons, downloads, permissions, find, zoom, the menu — **done** |
 | B3 | Bek app tabs; HiDPI and zoom — **done** |
-| B4 | The store and the start page |
+| B4 | The store and the start page — **done** |
 | B5 | History, bookmarks, sessions, settings, private windows, blocking |
 | B6 | Packages: `.deb`, Flatpak |
 | B7 | Windows |
+
+## The store
+
+A new tab opens on the start page (`bek://start`): the apps installed, and
+what the store offers. The store is a repository as the phone reads it — an
+`index.json` signed by the repository's key (`index.sig`, Ed25519), each
+package beside it, signed by its publisher. Name one in
+`~/.config/bek-browser/repository` (or the file `BEK_BROWSER_REPOSITORY`
+names):
+
+```
+url: https://example.com/repository
+key: <the repository's public key, in hexadecimal>
+```
+
+An app is installed only as the index lists it — its size, SHA-256,
+publisher and manifest — kept in `~/.local/share/bek-browser/packages`, and
+opened as `bek://<name>`; its own page says what it may do, each a switch.
+A site names its own app with `<link rel="bek-app" href="…wasm">`, and the
+address field offers to open it.
 
 ## Building
 

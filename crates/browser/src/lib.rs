@@ -16,6 +16,8 @@ pub mod input;
 pub mod keys;
 pub mod popup;
 pub mod prompts;
+pub mod start;
+pub mod store;
 pub mod tabs;
 pub mod view;
 pub mod window;

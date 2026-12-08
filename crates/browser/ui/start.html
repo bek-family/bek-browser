@@ -1,0 +1,55 @@
+<div class="start">
+  <div class="home" id="home">
+    <span class="brand">bek</span>
+    <div class="section">
+      <span class="heading">Your apps</span>
+      <div class="tiles" id="installed"></div>
+      <span class="empty" id="installed-empty">The apps you install show here.</span>
+    </div>
+    <div class="section">
+      <span class="heading">Store</span>
+      <div class="listings" id="listings"></div>
+      <span class="empty" id="store-status"></span>
+    </div>
+  </div>
+  <div class="details" id="details" hidden>
+    <div class="top">
+      <div class="button" data-control="home" aria-label="Back">
+        <x-icon class="outlined">arrow_back</x-icon>
+      </div>
+      <span class="title" id="details-title"></span>
+    </div>
+    <span class="about" id="details-about"></span>
+    <span class="meta" id="details-meta"></span>
+    <span class="heading">What it may do</span>
+    <div class="needs" id="needs"></div>
+    <span class="empty" id="needs-empty">It only draws its page.</span>
+    <div class="actions">
+      <div class="action primary" id="details-open" data-control="open-app"></div>
+      <div class="action danger" id="details-remove" data-control="remove"></div>
+    </div>
+  </div>
+  <div hidden id="words">
+    <span id="word-install">Install</span>
+    <span id="word-open">Open</span>
+    <span id="word-update">Update</span>
+    <span id="word-installing">Installing…</span>
+    <span id="word-retry">Try again</span>
+    <span id="word-not-set-up">No store yet: name a repository in ~/.config/bek-browser/repository.</span>
+    <span id="word-loading">Opening the store…</span>
+    <span id="word-failed">The store could not be read: {why}</span>
+    <span id="word-empty-store">The store has no apps yet.</span>
+    <span id="word-meta">Version {version} · {publisher}</span>
+    <span id="word-remove">Remove</span>
+    <span id="word-remove-sure">Remove it and what it kept</span>
+    <span id="need-storage">Keep what it saves</span>
+    <span id="need-network">Reach the sites it names</span>
+    <span id="need-files">Read and write your files</span>
+    <span id="need-notify">Show notifications</span>
+    <span id="need-camera">Use the camera</span>
+    <span id="need-audio">Play sound</span>
+    <span id="need-location">Know where you are</span>
+    <span id="need-contacts">Read your contacts</span>
+    <span id="need-other">{need}</span>
+  </div>
+</div>

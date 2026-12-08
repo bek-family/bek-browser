@@ -23,7 +23,7 @@ pub enum Security {
 }
 
 /// The schemes an address is taken to carry already.
-const SCHEMES: [&str; 4] = ["http://", "https://", "file://", "about:"];
+const SCHEMES: [&str; 5] = ["http://", "https://", "file://", "about:", "bek://"];
 /// Hosts reached over plain HTTP when typed bare: a developer's own
 /// machine, which seldom has a certificate.
 const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
@@ -32,6 +32,10 @@ const SEARCH: &str = "https://duckduckgo.com/?q=";
 
 /// The blank page, which the field shows as empty.
 pub const BLANK: &str = "about:blank";
+/// The start page a new tab opens on: the apps installed, and the store.
+pub const START: &str = "bek://start";
+/// What an app installed from the store is opened by: `bek://<name>`.
+pub const APP: &str = "bek://";
 
 /// The URI `text` leads to, `exists` saying which files there are; `None`
 /// for nothing but spaces.
@@ -59,7 +63,7 @@ pub fn resolve(text: &str, exists: impl Fn(&Path) -> bool) -> Option<String> {
 /// What the field shows for the page at `uri`: nothing for the blank page.
 #[must_use]
 pub fn shown(uri: &str) -> &str {
-    if uri == BLANK { "" } else { uri }
+    if uri == BLANK || uri == START { "" } else { uri }
 }
 
 /// The `file://` URI of `path`, made absolute from where the browser
@@ -143,7 +147,19 @@ pub fn decoded(text: &str) -> String {
 #[must_use]
 pub fn is_app(uri: &str) -> bool {
     let path = uri.split(['?', '#']).next().unwrap_or(uri);
-    path.to_ascii_lowercase().ends_with(".wasm")
+    path.to_ascii_lowercase().ends_with(".wasm") || installed_app(uri).is_some()
+}
+
+/// The app installed that `uri` opens (`bek://todo`), if it opens one.
+#[must_use]
+pub fn installed_app(uri: &str) -> Option<&str> {
+    let name = uri.strip_prefix(APP)?.trim_end_matches('/');
+    let lawful = !name.is_empty()
+        && uri != START
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    lawful.then_some(name)
 }
 
 /// `text` as a query's value: letters, digits and `-._~` as they are, a

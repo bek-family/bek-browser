@@ -70,6 +70,9 @@ pub enum News {
     Zoom(u16),
     /// Whether the certificate of the page it now shows is trusted.
     Trusted(bool),
+    /// The Bek app it says is its own (`<link rel="bek-app" href>`), to
+    /// be offered in the address field; `None` for none.
+    AppLink(Option<String>),
     /// How many matches finding in it found.
     Found(u32),
     /// It asks to use something: question `id`, answered by

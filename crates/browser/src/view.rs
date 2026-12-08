@@ -117,6 +117,14 @@ impl View {
         (cursor, changed)
     }
 
+    /// What is under a place scrolled by `by`, both in the page's pixels:
+    /// whether it moved.
+    pub fn scroll_at(&mut self, at: (f32, f32), by: (f32, f32)) -> bool {
+        let scale = self.viewport.scale;
+        let (at, by) = ((at.0 * scale, at.1 * scale), (by.0 * scale, by.1 * scale));
+        page::scroll_at(&mut self.document, self.viewport, at, by)
+    }
+
     /// What is at a place shown pressed (`:active`); `None` once released.
     pub fn press(&mut self, fonts: &mut Fonts, at: Option<(f32, f32)>) {
         self.document.pressed = at.and_then(|at| self.element_at(fonts, at));
