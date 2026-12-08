@@ -18,6 +18,7 @@ impl Window {
     /// an app's fetch has its answer.
     pub fn set_waker(&mut self, waker: Waker) {
         self.profile_mut().store.set_waker(Arc::clone(&waker));
+        self.profile_mut().updates.set_waker(Arc::clone(&waker));
         self.waker = waker;
     }
 
@@ -173,7 +174,8 @@ impl Window {
     /// answers what it has to; their titles kept on their tabs.
     pub(super) fn tick(&mut self) -> Outcome {
         let polled = self.profile_mut().store.poll();
-        if polled {
+        let checked = self.profile_mut().updates.poll();
+        if polled || checked {
             self.profile_mut().changed();
         }
         let front = self.tabs.current().id;

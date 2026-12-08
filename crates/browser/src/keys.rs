@@ -22,6 +22,8 @@ pub enum Command {
     NewPrivateWindow,
     /// The settings opened in a tab.
     Settings,
+    /// A newer release's page opened in a tab.
+    Update,
     ZoomIn,
     ZoomOut,
     ZoomReset,

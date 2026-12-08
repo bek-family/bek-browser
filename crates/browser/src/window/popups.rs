@@ -75,7 +75,14 @@ impl Window {
             return;
         };
         let shown = match popup.kind {
-            Kind::Menu => popup.show_zoom(self.tabs.current().zoom),
+            Kind::Menu => {
+                let profile = self.profile.borrow();
+                let version = match profile.updates.state() {
+                    crate::updates::State::Available(release) => Some(release.version.as_str()),
+                    _ => None,
+                };
+                popup.show_zoom(self.tabs.current().zoom).and_then(|()| popup.show_update(version))
+            }
             Kind::Downloads => popup.show_downloads(self.downloads.all()),
             Kind::Suggestions => popup.show_suggestions(&self.suggestions, self.selected),
         };

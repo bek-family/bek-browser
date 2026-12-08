@@ -93,6 +93,24 @@ impl Popup {
         Ok(())
     }
 
+    /// The menu's item for a newer release shown, saying its `version`;
+    /// hidden for none.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: an attribute's change.
+    pub fn show_update(&mut self, version: Option<&str>) -> Result<(), Error> {
+        if self.kind != Kind::Menu {
+            return Ok(());
+        }
+        let (item, label) = (self.view.find("update")?, self.view.find("update-label")?);
+        if let Some(version) = version {
+            let words = self.view.words("word-update-to")?.replace("{version}", version);
+            self.view.write(label, &words)?;
+        }
+        Ok(self.view.show(item, version.is_some())?)
+    }
+
     /// The list made to show `downloads`, the newest first.
     ///
     /// # Errors
@@ -189,6 +207,7 @@ impl Popup {
             "new-window" => Command::NewWindow,
             "new-private-window" => Command::NewPrivateWindow,
             "settings" => Command::Settings,
+            "update" => Command::Update,
             "zoom-in" => Command::ZoomIn,
             "zoom-out" => Command::ZoomOut,
             "find" => Command::Find,

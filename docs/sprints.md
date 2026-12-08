@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B6.**
+**Joriy sprint: B7 (Windows, keyin — egasi qachon desa).**
 
 ## B0 — Poydevor
 
@@ -229,6 +229,45 @@ yoqilganda va o'chirilganda.
 | B6-2 | Standart brauzer bo'lish; ikon; `.desktop` |
 | B6-3 | Yangilanishni tekshirish |
 | B6-4 | README, qo'llanma |
+
+**Holati (2026-12-08): yopildi.** `packaging/`: `.desktop` (http, https,
+html, `bek://`, `.wasm`; "New Window", "New Private Window" amallari;
+uz/ru tarjimalari), SVG ikon, AppStream metainfo — `desktop-file-validate`
+va `appstreamcli validate` toza. `cargo xtask deb`: release build,
+`usr/bin`, `.desktop`, ikon, metainfo, `copyright`; `Depends` binar
+o'zi bog'langan kutubxonalardan (`objdump` NEEDED → `dpkg -S`), GTK 4.20 /
+WebKitGTK 2.50 / GLib 2.80 eng kichik versiyalari va libc6 ishlatilgan
+eng yangi GLIBC belgisidan; fayllar 755/644. Toza `ubuntu:26.04`
+konteynerida `apt install ./…deb` o'rnatdi, yetishmagan kutubxona yo'q;
+paketdagi binar Xvfb'da sahifani ochdi. `cargo xtask flatpak`: crate'lar
+`cargo vendor` bilan `target/flatpak/vendor`ga, `packaging/flatpak`
+manifesti GNOME 50 runtime'da oflayn yig'iladi (Flathub'ning Rust'i
+1.98.1 — `--ignore-rust-version` bilan yig'iladi), `bek-browser.flatpak`
+bundle; o'rnatib Xvfb'da sinaldi. Buning uchun bek-sdk'ning `render`
+(shriftlar) va `apphost` (wit) crate'lari o'z fayllarini ichiga oldi
+(bek-sdk 3d69b54): ular endi repozitoriyasiz ham to'liq. Bitta nusxa:
+`GApplication` `HANDLES_COMMAND_LINE` — ikkinchi ishga tushirish
+manzillarini ishlab turgan brauzerga beradi (`Event::Open`: oxirgi
+ishlatilgan oynada yangi varaqlar), manzilsiz yoki `--private` — yangi
+oyna; nisbiy fayl yo'li chaqiruvchi papkasidan; faqat `--shot` alohida
+ishlaydi. Standart brauzer: Sozlamalar → About'da holati va "Make it the
+default" (gio: http, https, text/html, xhtml uchun); Flatpak ichida —
+"tizim sozlamalarida tanlanadi". Yangilanish: GitHub'ning oxirgi
+release'i (`BEK_BROWSER_UPDATES` o'rniga), kuniga bir marta fon oqimida
+va "Check for updates" bilan; yangisi chiqsa About va menyuda "Update to
+…", "Download" uning sahifasini ochadi; release hali yo'q (404) — "eng
+so'nggi"; Flatpak'da tekshirilmaydi. `docs/guide.md` — foydalanuvchi
+qo'llanmasi (o'rnatish, oyna, tugmalar, ilovalar va store, sozlamalar,
+maxfiy oyna, nima qayerda saqlanadi); README'da o'rnatish va yig'ish.
+`cargo xtask try`: o'z D-Bus'i, `.desktop` sinov ma'lumotlariga
+o'rnatiladi, `run ARG…` qadami (ikkinchi ishga tushirish), `--serve`
+sinov release'ini ham beradi. Sinov: 105 + 5 unit test; real oynada
+ikkinchi ishga tushirish, menyudagi va About'dagi yangilanish, "Make it
+the default" (`mimeapps.list`), "Download".
+
+**Ochiq qolganlar:** yo'q. Egasining qarori: GitHub'da release
+(`.deb` va `.flatpak` bilan) chiqarish va Flathub'ga yuborish —
+yangilanish tekshiruvi release chiqqach ishlaydi.
 
 ## B7 — Windows (keyin)
 

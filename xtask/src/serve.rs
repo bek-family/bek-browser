@@ -2,7 +2,8 @@
 //! pages (`pages/`), the test apps (`apps/`), and a store's repository of
 //! the test apps (`repository/`) — each packed with a publisher's
 //! signature, listed in an index the repository's key signs — and the
-//! file that names the repository to the browser.
+//! file that names the repository to the browser; and a newer release, as
+//! GitHub tells of it (`updates/latest.json`).
 
 use std::fmt::Write as _;
 use std::fs;
@@ -49,6 +50,9 @@ pub fn prepare(address: &str) -> Result<(PathBuf, PathBuf)> {
         hex
     });
     fs::write(&named, format!("url: {address}/repository\nkey: {hex}\n"))?;
+    fs::create_dir_all(served.join("updates"))?;
+    let release = format!(r#"{{"tag_name":"v9.9.9","html_url":"{address}/pages/hello.html"}}"#);
+    fs::write(served.join("updates/latest.json"), release)?;
     Ok((served, named))
 }
 

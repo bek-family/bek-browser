@@ -1,6 +1,7 @@
 //! The settings every window shares, carried out on what GTK and WebKit
 //! share: light or dark, trackers blocked on every page, the languages
-//! sites are asked for; and the sites' data cleared when asked.
+//! sites are asked for; the sites' data cleared when asked; and whether
+//! the browser is the desktop's default, made so when asked.
 
 use std::cell::RefCell;
 
@@ -13,6 +14,11 @@ use crate::{shell, theme};
 
 /// What WebKit knows the browser's blocking rules by.
 const FILTER: &str = "bek-trackers";
+/// The browser's desktop entry, as installed.
+const DESKTOP_ENTRY: &str = "io.github.bek_family.Browser.desktop";
+/// What a default browser opens.
+const WEB: [&str; 4] =
+    ["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"];
 
 thread_local! {
     /// The settings carried out last.
@@ -120,4 +126,33 @@ pub fn clear_site_data() {
             }
         },
     );
+}
+
+/// Whether the browser is the desktop's default; `None` when the
+/// desktop's settings say, not the browser: it is not installed (no
+/// desktop entry), or runs in Flatpak's sandbox, which cannot.
+pub fn default_browser() -> Option<bool> {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return None;
+    }
+    let ours = installed()?;
+    let default = gio::AppInfo::default_for_uri_scheme("https").and_then(|app| app.id());
+    Some(default.is_some_and(|default| Some(default) == ours.id()))
+}
+
+/// The browser made what the desktop opens the web with.
+pub fn make_default() {
+    let Some(ours) = installed() else {
+        return;
+    };
+    for kind in WEB {
+        if let Err(error) = ours.set_as_default_for_type(kind) {
+            eprintln!("bek-browser: the default for {kind}: {error}");
+        }
+    }
+}
+
+/// The browser's desktop entry, among those installed.
+fn installed() -> Option<gio::AppInfo> {
+    gio::AppInfo::all().into_iter().find(|app| app.id().as_deref() == Some(DESKTOP_ENTRY))
 }

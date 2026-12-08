@@ -50,6 +50,13 @@ pub enum Event {
     Maximized(bool),
     /// The desktop's layout of the window's buttons.
     WindowButtons(WindowButtons),
+    /// Addresses another program asked the browser to open (a link
+    /// clicked in it): a tab each, after the others, the first in front.
+    Open(Vec<String>),
+    /// Whether the browser is the desktop's default; `None` when the
+    /// desktop's settings say, not the browser (it is not installed, or
+    /// runs in a sandbox).
+    DefaultBrowser(Option<bool>),
 }
 
 /// What a page says about itself.
@@ -188,6 +195,9 @@ pub enum Effect {
     /// store, the settings: each window woken ([`Event::Tick`]) to show
     /// it, and to look and block by [`Window::settings`](super::Window::settings).
     Shared,
+    /// The browser made the desktop's default, for the web's addresses
+    /// and pages; [`Event::DefaultBrowser`] says whether it is now.
+    MakeDefault,
     /// Every site's cookies, storage and cache cleared.
     ClearSiteData,
     /// What a window button does: minimize, maximize or restore, close.

@@ -41,7 +41,10 @@ the store and the start page; B5 the rest of a browser: history and
 suggestions in the address field, bookmarks, sessions restored, private
 windows, trackers blocked, and settings — the search engine, light or dark,
 the language of the browser's own pages (English, Uzbek, Russian), what a
-start opens, and clearing history and sites' data. The plan and the sprints are in Uzbek:
+start opens, and clearing history and sites' data. B6 packed it: a `.deb`
+and a Flatpak, a desktop entry and an icon, one browser that takes the
+links other programs open, the default browser when asked, and a check for
+newer releases. How to use it: [`docs/guide.md`](docs/guide.md). The plan and the sprints are in Uzbek:
 [`docs/plan.md`](docs/plan.md), [`docs/sprints.md`](docs/sprints.md).
 
 | Sprint | What |
@@ -52,8 +55,18 @@ start opens, and clearing history and sites' data. The plan and the sprints are 
 | B3 | Bek app tabs; HiDPI and zoom — **done** |
 | B4 | The store and the start page — **done** |
 | B5 | History, bookmarks, sessions, settings, private windows, blocking — **done** |
-| B6 | Packages: `.deb`, Flatpak |
+| B6 | Packages: `.deb`, Flatpak; the default browser; updates; the guide — **done** |
 | B7 | Windows |
+
+## Installing
+
+```sh
+sudo apt install ./bek-browser_0.1.0_amd64.deb   # Debian 14, Ubuntu 26.04
+flatpak install --user bek-browser.flatpak       # any distribution
+```
+
+`cargo xtask deb` and `cargo xtask flatpak` build them (below). The guide
+says the rest: [`docs/guide.md`](docs/guide.md).
 
 ## The store
 
@@ -98,7 +111,17 @@ cargo xtask run https://example.com                  # build and open
 cargo xtask check                                    # fmt, clippy, tests
 cargo xtask shot [address,…] [out.png] [theme]       # under Xvfb, to a PNG
 cargo xtask try --open a.html "click 600 64" "type bek.uz" "key Return" "shot x"
+cargo xtask deb                                      # target/deb/bek-browser_<version>_<arch>.deb
+cargo xtask flatpak                                  # target/flatpak/bek-browser.flatpak
 ```
+
+`cargo xtask deb` builds for release and packs a Debian package that
+depends on the packages of the libraries the browser links, as this
+machine's `dpkg` knows them (GTK 4.20 and WebKitGTK 2.50 at least).
+`cargo xtask flatpak` vendors the crates into `target/flatpak` and builds
+`packaging/flatpak` offline with flatpak-builder on GNOME's runtime 50;
+it needs `flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50
+org.freedesktop.Sdk.Extension.rust-stable//25.08`.
 
 `cargo xtask try` drives the browser under Xvfb with xdotool — clicks,
 drags, keys, typing — and saves its window, popups included, between the
@@ -128,7 +151,8 @@ on the desktop.
 | `crates/browser/ui` | Its own pages' markup and CSS; `words/` their Uzbek and Russian |
 | `crates/linux` | The window on Linux: GTK 4, WebKitGTK |
 | `crates/bek-browser` | The program |
-| `xtask` | `check`, `run`, `shot`, `try` |
+| `xtask` | `check`, `run`, `shot`, `try`, `deb`, `flatpak` |
+| `packaging` | The desktop entry, the icon, the metainfo; `flatpak/` the Flatpak's manifest |
 | `tests/pages` | Local pages the shots open |
 | `tests/apps` | Bek apps the tests open |
 

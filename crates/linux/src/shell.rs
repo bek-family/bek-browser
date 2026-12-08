@@ -218,6 +218,15 @@ impl Shell {
                 glib::idle_add_local_once(tick_all);
             }
             Effect::ClearSiteData => settings::clear_site_data(),
+            Effect::MakeDefault => {
+                settings::make_default();
+                let default = settings::default_browser();
+                glib::idle_add_local_once(move || {
+                    for shell in all() {
+                        shell.send(Event::DefaultBrowser(default));
+                    }
+                });
+            }
             Effect::Window(button) => self.window_button(button),
             Effect::Cursor(cursor) => self.bar.set_cursor_from_name(Some(cursor_name(cursor))),
             _ => {}

@@ -1,0 +1,137 @@
+# bek-browser: a guide
+
+bek-browser opens two kinds of pages: the web, through WebKitGTK, and
+**Bek apps** — WebAssembly components drawn by the browser's own engine,
+each allowed only what it declares and you grant. This guide is for people
+who use it; building it is in the [README](../README.md).
+
+## Installing
+
+bek-browser runs on Linux with GTK 4.20 or newer and WebKitGTK 6.0 2.50 or
+newer: Ubuntu 26.04, Debian 14, Fedora 43, or any distribution through
+Flatpak.
+
+- **Debian, Ubuntu:** `sudo apt install ./bek-browser_0.1.0_amd64.deb`
+  installs the browser, its icon and its menu entry, and the libraries it
+  needs. `sudo apt remove bek-browser` removes it; what it kept of yours
+  stays in your home folder (below).
+- **Flatpak:** `flatpak install --user bek-browser.flatpak` installs it on
+  GNOME's runtime (Flathub provides the runtime when it is missing). It
+  runs in Flatpak's sandbox: it may reach the network and your Downloads
+  folder, and nothing else of yours.
+
+Start it from your desktop's menu, or with `bek-browser`, followed by
+addresses to open: `bek-browser example.com notes.html "rust books"` opens a
+tab for each — a site, a file, or words to search for. `--private` opens a
+private window.
+
+Only one bek-browser runs at a time: starting it again (a link clicked in
+another program, `bek-browser address` in a terminal) opens the address in a
+new tab of the window you used last, and starting it with no address opens
+a new window.
+
+## The window
+
+The bar at the top is the window's title bar too: drag it to move the
+window, double-click it to maximize. On it are the tabs, then Back, Forward
+and Reload, the address field, and the menu (⋮).
+
+- **The address field** takes an address (`example.com` opens over HTTPS,
+  `localhost:8000` over HTTP), a file's path, or words to search for with
+  the search engine you chose. As you type it suggests what you mean:
+  Enter's own choice first, then your bookmarks, then the sites you visited;
+  ↑ and ↓ choose one.
+- **The star** at the right of the field keeps the page as a bookmark, or
+  lets it go (Ctrl+D). Bookmarks show on the start page and in the
+  suggestions.
+- **A padlock** before the address says the connection is encrypted and
+  its certificate trusted; a warning sign says it is not. A site whose
+  certificate is not trusted is not opened until you say so.
+- **A site's questions** — to use the camera, to know where you are — wait
+  in a row below the toolbar until you answer.
+- **A new tab** opens on the start page: your apps, your bookmarks, the
+  sites you visited last, and the store.
+
+### Keys
+
+| Keys | What |
+|---|---|
+| Ctrl+T, Ctrl+W | A new tab; the tab closed |
+| Ctrl+N, Ctrl+Shift+N | A new window; a new private window |
+| Ctrl+Tab, Ctrl+Shift+Tab | The next tab; the one before (Ctrl+PageDown, Ctrl+PageUp too) |
+| Ctrl+1 … Ctrl+8, Ctrl+9 | The tab at that place; the last tab |
+| Ctrl+L, Alt+D, F6 | The address field |
+| Alt+←, Alt+→ | Back, Forward |
+| Ctrl+R, F5 | Reload |
+| Ctrl+F; F3, Shift+F3 | Find in the page; the next match, the one before |
+| Ctrl+= , Ctrl+-, Ctrl+0 | Larger, smaller, as it was |
+| Ctrl+D | Bookmark the page |
+| Ctrl+P | Print |
+| Ctrl+J | Downloads |
+| F12, Ctrl+Shift+I | Developer tools |
+
+## Bek apps and the store
+
+A Bek app opens like a site — from a link to its `.wasm` file, or from the
+start page — and runs in its tab, in a column as wide as a phone's page. A
+site may name its own app: the address field then offers **Open as app**.
+
+The store lists the apps a repository offers. Name one in
+`~/.config/bek-browser/repository`:
+
+```
+url: https://example.com/repository
+key: <the repository's public key, in hexadecimal>
+```
+
+An app is installed only when it is what the repository's signed index
+says it is, signed by its publisher. Its page on the start page says what
+it may do — keep data, reach the sites it names, read and write your
+files, show notifications, use the camera — each a switch you can turn
+off; then it runs without it. **Remove** (pressed twice) removes the app
+and what it kept.
+
+## Settings
+
+The menu's **Settings** opens them in a tab:
+
+- **Search with:** DuckDuckGo, Google, Bing or Yandex.
+- **Look:** as the desktop, light, or dark.
+- **Language:** the browser's own pages and its words in English, Uzbek or
+  Russian (as the desktop, by default); sites are asked for their pages in
+  it too.
+- **When it starts:** the tabs left open last time, in every window, or
+  the start page.
+- **Privacy:** trackers and ads blocked (by default), history cleared,
+  cookies and sites' data cleared.
+- **About:** the version, whether a newer one is out, and whether
+  bek-browser is your default browser — **Make it the default** makes it
+  open the web's links from every program. (A Flatpak's default is chosen
+  in your desktop's settings.)
+
+### Updates
+
+Once a day bek-browser asks GitHub whether a newer release is out; the
+About row and the menu then offer it, and **Download** opens its page.
+**Check for updates** asks now. The request carries nothing of yours. A
+Flatpak is kept up to date by Flatpak instead.
+
+## Private windows
+
+A private window (Ctrl+Shift+N, or the menu) has a purple strip. What you
+do in it is forgotten when it closes: the sites you visit are not kept in
+the history, its tabs are not reopened, and its pages' cookies, storage and
+cache — and what the Bek apps opened in it keep — live in memory, or in a
+folder removed with it. Your bookmarks and downloads are kept as in any
+window.
+
+## What it keeps, and where
+
+| Where | What |
+|---|---|
+| `~/.local/share/bek-browser/` | History (`history.json`), bookmarks (`bookmarks.json`), the tabs left open (`session.json`), cookies (`cookies.sqlite`) and sites' storage; the apps installed (`installed.json`, `packages/`) and what they keep (`apps/`) |
+| `~/.config/bek-browser/` | The settings (`settings.json`), the store's repository (`repository`) |
+| `~/.cache/bek-browser/` | Compiled apps, the blocking rules, when updates were last asked for |
+
+A Flatpak keeps them in `~/.var/app/io.github.bek_family.Browser/`
+instead. Removing a folder is forgetting what it holds.

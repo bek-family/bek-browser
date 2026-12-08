@@ -9,7 +9,9 @@
 //! `drag X Y TO_X TO_Y`, `key COMBO…` (xdotool's names: `ctrl+t`,
 //! `Return`, `alt+Left`), `type TEXT`, `wheel X Y N` (N notches of the
 //! wheel, down; up for less than 0), `wait MS`, `shot NAME` (into
-//! `target/try/NAME.png`), `windows` (the names of the windows shown).
+//! `target/try/NAME.png`), `windows` (the names of the windows shown),
+//! `run ARGUMENT…` (the browser started again, as another program starts
+//! it: the one running opens what it is given).
 //!
 //! `--serve` serves `target/serve` over HTTP on this machine for the run
 //! (Python's `http.server`): the test pages and apps, and a store's
@@ -46,7 +48,11 @@ const SHOT: Duration = Duration::from_secs(10);
 /// The display, the browser on it, and where its shots go.
 struct Session {
     xvfb: Child,
+    /// The session bus the browser is alone on.
     bus: Child,
+    browser: Child,
+    /// What the browser runs with: its display, its folders, its store.
+    environment: Vec<(String, String)>,
     display: String,
     window: String,
     pid: String,
@@ -58,27 +64,27 @@ struct Session {
 }
 
 pub fn run(arguments: &[String]) -> Result {
-    let (mut options, steps) = split(arguments);
-    let mut server = None;
-    let mut repository = None;
+    let (mut options, mut steps) = split(arguments);
+    let mut http = None;
+    let mut served = None;
     if let Some(at) = options.iter().position(|option| option == "--serve") {
         options.remove(at);
         let (child, address, named) = serve()?;
-        (server, repository) = (Some(child), Some(named));
-        for option in &mut options {
+        (http, served) = (Some(child), Some((named, address.clone())));
+        for option in options.iter_mut().chain(steps.iter_mut()) {
             *option = option.replace("{server}", &address);
         }
     }
     let keep = options.iter().position(|option| option == "--keep").map(|at| options.remove(at));
     let result =
-        Session::start(&options, repository.as_deref(), keep.is_some()).and_then(|mut session| {
+        Session::start(&options, served.as_ref(), keep.is_some()).and_then(|mut session| {
             let done = steps.iter().try_for_each(|step| session.step(step));
             session.end();
             done
         });
-    if let Some(mut server) = server {
-        let _ = server.kill();
-        let _ = server.wait();
+    if let Some(mut http) = http {
+        let _ = http.kill();
+        let _ = http.wait();
     }
     result
 }
@@ -127,50 +133,35 @@ fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
     (options, steps)
 }
 
+/// What a run serves: the file naming its repository, and the server's
+/// address.
+type Served = (PathBuf, String);
+
 impl Session {
-    fn start(options: &[String], repository: Option<&Path>, keep: bool) -> Result<Self> {
+    /// The browser started on `options`, of the store and updates `served`
+    /// names; its data kept from the last run when `keep`.
+    fn start(options: &[String], served: Option<&Served>, keep: bool) -> Result<Self> {
         let display = free_display();
         let xvfb = Command::new("Xvfb")
             .args([display.as_str(), "-screen", "0", SCREEN, "-nolisten", "tcp"])
             .stderr(Stdio::null())
             .spawn()?;
         let out = root().join("target/try");
-        let raw = out.join("raw");
-        let _ = std::fs::remove_dir_all(&raw);
-        if !keep {
-            for emptied in [out.join("data"), out.join("config")] {
-                let _ = std::fs::remove_dir_all(emptied);
-            }
-        }
-        std::fs::create_dir_all(&raw)?;
+        let raw = folders(&out, keep)?;
         wait_for(&Path::new("/tmp/.X11-unix").join(format!("X{}", &display[1..])), START)?;
-        let bus = Command::new("dbus-run-session")
-            .arg("--")
-            .arg(root().join("target/debug/bek-browser"))
+        let (bus, address) = session_bus()?;
+        let environment = environment(&out, (&display, &address), served);
+        let browser = Command::new(root().join("target/debug/bek-browser"))
             .args(options)
             .arg("--shots")
             .arg(&raw)
-            .env("DISPLAY", &display)
-            .env("GDK_BACKEND", "x11")
-            // What the browser keeps, apart from the person's: emptied for
-            // each run unless kept. What it compiles is kept from one run
-            // to the next.
-            .env("XDG_DATA_HOME", out.join("data"))
-            .env("XDG_CONFIG_HOME", out.join("config"))
-            .env("XDG_CACHE_HOME", root().join("target/cache"))
-            .envs(repository.map(|named| ("BEK_BROWSER_REPOSITORY", named)))
+            .envs(environment.iter().map(|(name, value)| (name, value)))
             .stderr(Stdio::null())
             .spawn()?;
-        let window =
-            xdotool(&display, &["search", "--sync", "--onlyvisible", "--name", "^bek-browser$"])?;
-        let window = window.lines().next().unwrap_or_default().to_owned();
-        let pid = xdotool(&display, &["getwindowpid", &window])?.trim().to_owned();
-        wait_for(&raw.join("origin"), START)?;
-        let origin = std::fs::read_to_string(raw.join("origin"))?;
-        let (x, y) = origin.split_once(' ').ok_or("the browser said no origin")?;
-        let origin = (x.trim().parse()?, y.trim().parse()?);
+        let (window, pid, origin) = found(&display, &raw)?;
         sleep(START);
-        Ok(Self { xvfb, bus, display, window, pid, origin, raw, out, taken: 0 })
+        let taken = 0;
+        Ok(Self { xvfb, bus, browser, environment, display, window, pid, origin, raw, out, taken })
     }
 
     fn step(&mut self, step: &str) -> Result {
@@ -195,6 +186,7 @@ impl Session {
                 Ok(())
             }
             ("shot", [name]) => self.shot(name),
+            ("run", arguments) => self.run_again(arguments),
             ("windows", []) => {
                 let names = xdotool(&self.display, &["search", "--onlyvisible", "--name", "."]);
                 for window in names?.lines() {
@@ -246,12 +238,112 @@ impl Session {
         Ok(())
     }
 
+    /// The browser started again with `arguments`, as another program
+    /// starts it; the one running given time to open what it is handed.
+    fn run_again(&self, arguments: &[&str]) -> Result {
+        let status = Command::new(root().join("target/debug/bek-browser"))
+            .args(arguments)
+            .envs(self.environment.iter().map(|(name, value)| (name, value)))
+            .stderr(Stdio::null())
+            .status()?;
+        if !status.success() {
+            return Err(format!("bek-browser {}: {status}", arguments.join(" ")).into());
+        }
+        sleep(START);
+        Ok(())
+    }
+
     fn end(mut self) {
         let _ = Command::new("kill").arg(&self.pid).status();
+        let _ = self.browser.wait();
+        let _ = self.bus.kill();
         let _ = self.bus.wait();
         let _ = self.xvfb.kill();
         let _ = self.xvfb.wait();
     }
+}
+
+/// `target/try` made ready for a run: the shots' folder emptied, and the
+/// browser's data and settings too unless kept; its desktop entry put
+/// where the desktop finds the apps installed, as a package puts it. The
+/// shots' folder.
+fn folders(out: &Path, keep: bool) -> Result<PathBuf> {
+    let raw = out.join("raw");
+    let _ = std::fs::remove_dir_all(&raw);
+    if !keep {
+        for emptied in [out.join("data"), out.join("config")] {
+            let _ = std::fs::remove_dir_all(emptied);
+        }
+    }
+    std::fs::create_dir_all(&raw)?;
+    let entry = "io.github.bek_family.Browser.desktop";
+    let applications = out.join("data/applications");
+    std::fs::create_dir_all(&applications)?;
+    std::fs::copy(root().join("packaging").join(entry), applications.join(entry))?;
+    // A check for updates each run.
+    let _ = std::fs::remove_file(root().join("target/cache/bek-browser/updates-checked"));
+    Ok(raw)
+}
+
+/// What the browser runs with: the display and the bus, its folders
+/// under `out`, the store and the release `served` (none: updates asked
+/// of no one), and itself on the path, as when installed.
+fn environment(
+    out: &Path,
+    (display, bus): (&str, &str),
+    served: Option<&Served>,
+) -> Vec<(String, String)> {
+    let path = |path: PathBuf| path.to_string_lossy().into_owned();
+    let updates = served.map_or_else(
+        || "http://127.0.0.1:9/none".to_owned(),
+        |(_, address)| format!("{address}/updates/latest.json"),
+    );
+    let programs = std::env::var("PATH").unwrap_or_default();
+    let programs = format!("{}:{programs}", path(root().join("target/debug")));
+    let mut environment = vec![
+        ("DISPLAY".to_owned(), display.to_owned()),
+        ("GDK_BACKEND".to_owned(), "x11".to_owned()),
+        ("DBUS_SESSION_BUS_ADDRESS".to_owned(), bus.to_owned()),
+        // What the browser keeps, apart from the person's: emptied for
+        // each run unless kept. What it compiles is kept from one run to
+        // the next.
+        ("XDG_DATA_HOME".to_owned(), path(out.join("data"))),
+        ("XDG_CONFIG_HOME".to_owned(), path(out.join("config"))),
+        ("XDG_CACHE_HOME".to_owned(), path(root().join("target/cache"))),
+        ("BEK_BROWSER_UPDATES".to_owned(), updates),
+        ("PATH".to_owned(), programs),
+    ];
+    if let Some((named, _)) = served {
+        environment.push(("BEK_BROWSER_REPOSITORY".to_owned(), path(named.clone())));
+    }
+    environment
+}
+
+/// The browser's window once shown: its id, its process, and where its
+/// bar's top left is in it (the browser writes it into `raw`).
+fn found(display: &str, raw: &Path) -> Result<(String, String, (f32, f32))> {
+    let window =
+        xdotool(display, &["search", "--sync", "--onlyvisible", "--name", "^bek-browser$"])?;
+    let window = window.lines().next().unwrap_or_default().to_owned();
+    let pid = xdotool(display, &["getwindowpid", &window])?.trim().to_owned();
+    wait_for(&raw.join("origin"), START)?;
+    let origin = std::fs::read_to_string(raw.join("origin"))?;
+    let (x, y) = origin.split_once(' ').ok_or("the browser said no origin")?;
+    Ok((window, pid, (x.trim().parse()?, y.trim().parse()?)))
+}
+
+/// A session bus of the run's own, and its address: the browser is the
+/// only one on it.
+fn session_bus() -> Result<(Child, String)> {
+    let mut bus = Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--print-address=1"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut address = String::new();
+    let out = bus.stdout.take().ok_or("dbus-daemon gave no address")?;
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut address)?;
+    Ok((bus, address.trim().to_owned()))
 }
 
 /// A place a step names.

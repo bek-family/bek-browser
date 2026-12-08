@@ -74,6 +74,7 @@ fn run(
     follow_window(&shell);
     follow_theme(&shell);
     shell.start();
+    shell.send(Event::DefaultBrowser(crate::settings::default_browser()));
     if let Some(shot) = &shell.shot {
         shot.begin(&shell.window);
     }

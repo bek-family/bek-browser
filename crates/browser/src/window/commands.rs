@@ -34,6 +34,7 @@ impl Window {
             Command::NewWindow => vec![Effect::NewWindow { private: false }],
             Command::NewPrivateWindow => vec![Effect::NewWindow { private: true }],
             Command::Settings => self.open_settings(),
+            Command::Update => self.open_update(),
             Command::ZoomIn => self.zoom(next_zoom(self.tabs.current().zoom, true)),
             Command::ZoomOut => self.zoom(next_zoom(self.tabs.current().zoom, false)),
             Command::ZoomReset => self.zoom(NORMAL_ZOOM),
@@ -43,17 +44,29 @@ impl Window {
             Command::Print => vec![Effect::Print(tab)],
             Command::Downloads => self.toggle_popup(Kind::Downloads),
             Command::Inspect => vec![Effect::Inspect(tab)],
-            Command::Bookmark => {
-                let shown = self.tabs.current();
-                if shown.address.starts_with("http") {
-                    let (uri, title) = (shown.address.clone(), shown.title.clone());
-                    let mut profile = self.profile_mut();
-                    profile.bookmarks.toggle(&uri, &title);
-                    profile.changed();
-                }
-                Vec::new()
-            }
+            Command::Bookmark => self.bookmark(),
         }
+    }
+
+    /// The page in front kept as a bookmark, or let go; only the web's.
+    fn bookmark(&mut self) -> Vec<Effect> {
+        let shown = self.tabs.current();
+        if shown.address.starts_with("http") {
+            let (uri, title) = (shown.address.clone(), shown.title.clone());
+            let mut profile = self.profile_mut();
+            profile.bookmarks.toggle(&uri, &title);
+            profile.changed();
+        }
+        Vec::new()
+    }
+
+    /// The newer release's page opened in a tab, when one is out.
+    fn open_update(&mut self) -> Vec<Effect> {
+        let page = match self.profile().updates.state() {
+            crate::updates::State::Available(release) => Some(release.page.clone()),
+            _ => None,
+        };
+        page.map_or_else(Vec::new, |page| self.open_addresses(&[page]))
     }
 
     /// The field given the keyboard, holding the page's address all
@@ -91,6 +104,30 @@ impl Window {
         effects.extend(self.open_page(tab, address::START));
         effects.push(Effect::Show(tab));
         effects.extend(self.edit_address());
+        effects
+    }
+
+    /// A tab for each address, after the last, the first in front and
+    /// given the keyboard.
+    pub(super) fn open_addresses(&mut self, addresses: &[String]) -> Vec<Effect> {
+        let search = self.search();
+        let uris: Vec<String> = addresses
+            .iter()
+            .filter_map(|text| address::resolve_searching(text, self.exists, search))
+            .collect();
+        let mut effects = self.close_find();
+        effects.extend(self.close_popup());
+        let mut first = None;
+        for uri in uris {
+            let last = self.tabs.all().last().map_or(self.tabs.current().id, |tab| tab.id);
+            let tab = self.tabs.open_after(last, &uri, false);
+            effects.extend(self.open_page(tab, &uri));
+            first.get_or_insert(tab);
+        }
+        if let Some(tab) = first {
+            self.tabs.select(tab);
+            effects.extend([Effect::Show(tab), Effect::FocusPage(tab)]);
+        }
         effects
     }
 

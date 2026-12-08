@@ -10,8 +10,14 @@
 //! - `cargo xtask try [--theme T] [--open a,b] step…`: the browser driven
 //!   under Xvfb with xdotool's clicks and keys, its window saved between
 //!   the steps (`drive.rs` lists them).
+//! - `cargo xtask deb`: the browser built for release and packed as a
+//!   Debian package in `target/deb`.
+//! - `cargo xtask flatpak`: the browser built as a Flatpak, offline, and
+//!   bundled in `target/flatpak`.
 
+mod deb;
 mod drive;
+mod flatpak;
 mod serve;
 
 use std::error::Error;
@@ -39,7 +45,9 @@ fn main() -> ExitCode {
             Some("shot") => shot(&arguments[1..]),
             Some("try") => cargo(&["build", "-q", "-p", "bek-browser"])
                 .and_then(|()| drive::run(&arguments[1..])),
-            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme]"
+            Some("deb") => deb::run(),
+            Some("flatpak") => flatpak::run(),
+            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | deb | flatpak"
                 .into()),
         };
     match result {
@@ -90,7 +98,7 @@ fn shot(arguments: &[String]) -> Result {
 }
 
 /// `cargo` run with `arguments` in the repository.
-fn cargo(arguments: &[&str]) -> Result {
+pub(crate) fn cargo(arguments: &[&str]) -> Result {
     let status = Command::new(env!("CARGO")).args(arguments).current_dir(root()).status()?;
     if status.success() { Ok(()) } else { Err(format!("cargo {}: {status}", arguments[0]).into()) }
 }

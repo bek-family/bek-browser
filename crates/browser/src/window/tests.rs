@@ -4,6 +4,7 @@ use crate::input::{Button, Cursor, Key, Modifiers, Pointer};
 use crate::keys::Command;
 use crate::settings::Search;
 use crate::settings_page::Change;
+use crate::updates::{Release, State as UpdateState, Updates};
 use crate::window_buttons::WindowButton;
 
 /// No file exists: what is typed is a site or a search.
@@ -447,6 +448,30 @@ fn a_page_that_has_loaded_is_remembered_with_its_title() {
         (recent[0].uri.as_str(), recent[0].title.as_str()),
         ("https://example.com/", "Example")
     );
+}
+
+#[test]
+fn addresses_another_program_opens_come_after_the_tabs_the_first_in_front() {
+    let mut window = window(Some("https://example.com/"));
+    let opened = window.handle(Event::Open(vec!["bek.uz".into(), "rust lang".into()])).effects;
+    let addresses: Vec<&str> = window.tabs().all().iter().map(|tab| tab.address.as_str()).collect();
+    let search = format!("{}rust+lang", Search::default().prefix());
+    assert_eq!(addresses, ["https://example.com/", "https://bek.uz", search.as_str()]);
+    assert_eq!(window.tabs().current().id, TabId(2));
+    assert_eq!(opened[opened.len() - 2..], [Effect::Show(TabId(2)), Effect::FocusPage(TabId(2))]);
+}
+
+#[test]
+fn a_newer_release_is_offered_in_the_menu_and_its_page_opens_in_a_tab() {
+    let mut window = window(Some("https://example.com/"));
+    let release = Release { version: "9.0.0".into(), page: "https://bek.uz/release".into() };
+    window.profile_mut().updates = Updates::known(UpdateState::Available(release));
+    click(&mut window, (1175.0, 62.0));
+    assert!(window.popup_outline().join("\n").contains("Update to 9.0.0"));
+    let opened = window.command(Command::Update);
+    assert_eq!(window.tabs().current().address, "https://bek.uz/release", "{opened:?}");
+    window.profile_mut().updates = Updates::known(UpdateState::UpToDate);
+    assert_eq!(window.command(Command::Update), [], "none out, nothing opens");
 }
 
 /// Two windows of one profile, as the browser's are.

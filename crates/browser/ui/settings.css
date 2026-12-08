@@ -20,3 +20,4 @@
 .choice:hover { background: var(--hover); }
 .choice .label { flex: 1; font-size: 14px; }
 .choice .hint { font-size: 13px; color: var(--on-bar-muted); }
+.choice .action { font-size: 13px; font-weight: 600; color: var(--accent); }

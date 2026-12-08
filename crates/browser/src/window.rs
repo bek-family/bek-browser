@@ -130,6 +130,8 @@ pub struct Window {
     press: Option<Press>,
     cursor: Cursor,
     buttons: WindowButtons,
+    /// Whether the browser is the desktop's default, as the platform says.
+    default_browser: Option<bool>,
     redraws: Redraws,
     exists: fn(&Path) -> bool,
 }
@@ -231,6 +233,7 @@ impl Window {
             press: None,
             cursor: Cursor::Default,
             buttons: WindowButtons::default(),
+            default_browser: None,
             redraws: Redraws { bar: true, popup: false, start: true },
             exists,
         };
@@ -480,6 +483,12 @@ impl Window {
             Event::WindowButtons(buttons) => {
                 self.chrome.show_window_buttons(&buttons);
                 self.buttons = buttons;
+                Outcome::default()
+            }
+            Event::Open(addresses) => Outcome::taken(self.open_addresses(&addresses)),
+            Event::DefaultBrowser(default) => {
+                self.default_browser = default;
+                self.show_settings();
                 Outcome::default()
             }
         }

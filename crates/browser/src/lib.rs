@@ -28,6 +28,7 @@ pub mod start;
 pub mod store;
 pub mod suggest;
 pub mod tabs;
+pub mod updates;
 pub mod view;
 pub mod window;
 pub mod window_buttons;

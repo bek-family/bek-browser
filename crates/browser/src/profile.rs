@@ -13,6 +13,7 @@ use crate::history::History;
 use crate::session::{self, Session};
 use crate::settings::Settings;
 use crate::store::Store;
+use crate::updates::Updates;
 
 /// What the windows share.
 pub struct Profile {
@@ -20,6 +21,8 @@ pub struct Profile {
     pub bookmarks: Bookmarks,
     pub store: Store,
     pub settings: Settings,
+    /// Whether a newer browser is out.
+    pub updates: Updates,
     /// How many times it has changed: a window whose pages show an older
     /// one shows it again.
     serial: u64,
@@ -53,6 +56,7 @@ impl Profile {
                 bookmarks: Bookmarks::open(&folder),
                 store: Store::of_desktop(std::sync::Arc::new(|| {})),
                 settings: Settings::load(),
+                updates: Updates::of_desktop(),
                 serial: 0,
                 sessions: Vec::new(),
                 next_key: 0,
@@ -72,6 +76,7 @@ impl Profile {
             bookmarks: Bookmarks::default(),
             store: Store::nowhere(),
             settings: Settings::default(),
+            updates: Updates::of(None),
             serial: 0,
             sessions: Vec::new(),
             next_key: 0,

@@ -93,3 +93,16 @@ Read your contacts	Kontaktlaringizni oʻqish
 Close tab	Varaqni yopish
 About the app	Ilova haqida
 A private window: the sites you visit in it, their cookies and what they store are forgotten when it closes.	Maxfiy oyna: unda ochgan saytlaringiz, ularning cookie va saqlagan maʼlumotlari oyna yopilganda unutiladi.
+Not checked for updates yet	Yangilanishlar hali tekshirilmagan
+Check for updates	Yangilanishlarni tekshirish
+Checking for updates…	Yangilanishlar tekshirilmoqda…
+It is up to date	Eng soʻnggi versiya
+Version {version} is out	{version} versiyasi chiqdi
+Download	Yuklab olish
+Could not check for updates	Yangilanishlarni tekshirib boʻlmadi
+Flatpak keeps it up to date	Uni Flatpak yangilab turadi
+It is your default browser	U standart brauzeringiz
+It is not your default browser	U standart brauzeringiz emas
+Make it the default	Standart qilish
+The default browser is chosen in the desktop's settings	Standart brauzer tizim sozlamalarida tanlanadi
+Update to {version}	{version} versiyasiga yangilash

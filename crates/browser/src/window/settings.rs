@@ -5,7 +5,7 @@
 use super::{Effect, Outcome, Window};
 use crate::address;
 use crate::apps::AppInput;
-use crate::settings_page::Change;
+use crate::settings_page::{About, Change};
 use crate::tabs::TabId;
 
 /// The settings' tab's title, in English.
@@ -27,10 +27,13 @@ impl Window {
 
     /// The settings page made to show the settings as they are.
     pub(super) fn show_settings(&mut self) {
-        let settings = self.settings();
-        if let Err(error) = self.settings_page.show(&settings) {
+        let profile = self.profile.borrow();
+        let about =
+            About { updates: profile.updates.state(), default_browser: self.default_browser };
+        if let Err(error) = self.settings_page.show(&profile.settings, about) {
             eprintln!("bek-browser: {error}");
         }
+        drop(profile);
         self.redraws.start = true;
     }
 
@@ -44,8 +47,13 @@ impl Window {
             }
             AppInput::Release { at } => {
                 self.settings_page.press(fonts, None);
-                let settings = self.profile.borrow().settings.clone();
-                let change = self.settings_page.change_at(fonts, *at, &settings);
+                let profile = self.profile.borrow();
+                let about = About {
+                    updates: profile.updates.state(),
+                    default_browser: self.default_browser,
+                };
+                let change = self.settings_page.change_at(fonts, *at, (&profile.settings, about));
+                drop(profile);
                 change.map_or_else(Vec::new, |change| self.change(change))
             }
             AppInput::Move { at } => {
@@ -78,11 +86,17 @@ impl Window {
 
     /// A setting changed and kept, or something cleared: every window
     /// shows it ([`Effect::Shared`] is the platform's to carry out), and
-    /// the platform clears the sites' data.
+    /// the platform clears the sites' data. Or the browser itself: updates
+    /// looked for, or a newer one's page opened; the browser made the
+    /// default.
     pub(super) fn change(&mut self, change: Change) -> Vec<Effect> {
         self.settings_page.cleared(&change);
-        let effects =
-            if change == Change::ClearSiteData { vec![Effect::ClearSiteData] } else { Vec::new() };
+        let effects = match &change {
+            Change::ClearSiteData => vec![Effect::ClearSiteData],
+            Change::MakeDefault => vec![Effect::MakeDefault],
+            Change::GetUpdate(release) => self.open_addresses(std::slice::from_ref(&release.page)),
+            _ => Vec::new(),
+        };
         let mut profile = self.profile.borrow_mut();
         match change {
             Change::Search(search) => profile.settings.search = search,
@@ -96,7 +110,8 @@ impl Window {
                     own.clear();
                 }
             }
-            Change::ClearSiteData => {}
+            Change::CheckUpdates => profile.updates.check(),
+            Change::ClearSiteData | Change::GetUpdate(_) | Change::MakeDefault => {}
         }
         profile.settings.save();
         profile.changed();

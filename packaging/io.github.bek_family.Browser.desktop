@@ -1,0 +1,32 @@
+[Desktop Entry]
+Type=Application
+Name=bek-browser
+GenericName=Web Browser
+GenericName[uz]=Veb-brauzer
+GenericName[ru]=Веб-браузер
+Comment=Browse the web, and open Bek apps
+Comment[uz]=Internetni koʻring, Bek ilovalarini oching
+Comment[ru]=Просматривайте веб и открывайте приложения Bek
+Keywords=web;browser;internet;wasm;bek;
+Keywords[uz]=veb;brauzer;internet;
+Keywords[ru]=веб;браузер;интернет;
+Icon=io.github.bek_family.Browser
+Exec=bek-browser %U
+Terminal=false
+StartupNotify=true
+StartupWMClass=bek-browser
+Categories=Network;WebBrowser;GTK;
+MimeType=text/html;application/xhtml+xml;image/svg+xml;application/wasm;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/bek;
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[uz]=Yangi oyna
+Name[ru]=Новое окно
+Exec=bek-browser
+
+[Desktop Action new-private-window]
+Name=New Private Window
+Name[uz]=Yangi maxfiy oyna
+Name[ru]=Новое приватное окно
+Exec=bek-browser --private

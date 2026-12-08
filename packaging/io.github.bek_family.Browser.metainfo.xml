@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.bek_family.Browser</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>bek-browser</name>
+  <summary>Browse the web, and open Bek apps</summary>
+  <description>
+    <p>
+      A browser for two kinds of pages: the web as it is, and Bek apps —
+      WebAssembly components that open from a link like a site, but are
+      drawn by the browser's own engine, with no JavaScript, in a sandbox
+      whose every permission is declared and granted.
+    </p>
+    <ul>
+      <li>Tabs, history and suggestions, bookmarks, sessions restored</li>
+      <li>Private windows, and trackers and ads blocked</li>
+      <li>A store of Bek apps, signed, each app's permissions a switch</li>
+      <li>In English, Uzbek and Russian; light or dark</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.bek_family.Browser.desktop</launchable>
+  <url type="homepage">https://github.com/bek-family/bek-browser</url>
+  <url type="bugtracker">https://github.com/bek-family/bek-browser/issues</url>
+  <developer id="io.github.bek_family">
+    <name>bek-family</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>bek-browser</binary>
+    <mediatype>text/html</mediatype>
+    <mediatype>application/wasm</mediatype>
+  </provides>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-12-08">
+      <description>
+        <p>The first release: the web through WebKitGTK, Bek apps, the store, history, bookmarks, sessions, private windows, blocking and settings.</p>
+      </description>
+    </release>
+  </releases>
+</component>

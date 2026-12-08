@@ -4,6 +4,7 @@
 mod apps;
 mod downloads;
 mod input;
+mod options;
 mod pages;
 mod popup;
 mod questions;
@@ -14,10 +15,10 @@ mod surface;
 mod theme;
 mod window;
 
+pub use options::{Options, USAGE};
 pub use theme::Theme;
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -25,22 +26,6 @@ use gtk::{gio, glib};
 
 /// The browser's name on the desktop and on the session bus.
 const APPLICATION_ID: &str = "io.github.bek_family.Browser";
-
-/// What the browser was started with.
-#[derive(Clone, Debug, Default)]
-pub struct Options {
-    /// The pages to open, a tab each: URIs, files, hosts or words to search
-    /// for. One blank tab when there are none.
-    pub addresses: Vec<String>,
-    /// Save the window as a PNG here once the pages have loaded, and end.
-    pub shot: Option<PathBuf>,
-    /// Save the window into this folder each time SIGUSR1 comes.
-    pub shots: Option<PathBuf>,
-    /// Light or dark: as the settings say unless told.
-    pub theme: Theme,
-    /// A private window: nothing it visits kept.
-    pub private: bool,
-}
 
 /// Why the window could not be shown.
 #[derive(Debug, thiserror::Error)]
@@ -51,38 +36,97 @@ pub enum Error {
     Shot(String),
 }
 
-/// The browser run until its last window closes: whether all went well.
+/// The browser run until its last window closes, on `arguments`: whether
+/// all went well. A browser already running is handed them instead, and
+/// opens them in its window; one that takes shots (`alone`) runs on its own.
 #[must_use]
-pub fn run(options: Options) -> bool {
-    let application = gtk::Application::builder()
-        .application_id(APPLICATION_ID)
-        // One browser per start until B5 hands links to the running one.
-        .flags(gio::ApplicationFlags::NON_UNIQUE)
-        .build();
+pub fn run(arguments: &[String], alone: bool) -> bool {
+    let flags = if alone {
+        gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_COMMAND_LINE
+    } else {
+        gio::ApplicationFlags::HANDLES_COMMAND_LINE
+    };
+    let application =
+        gtk::Application::builder().application_id(APPLICATION_ID).flags(flags).build();
     let failed = Rc::new(Cell::new(false));
     // The windows' shells, kept while their windows are open.
     let shells: Shells = Rc::new(RefCell::new(Vec::new()));
-    let (failure, kept) = (Rc::clone(&failed), Rc::clone(&shells));
-    application.connect_activate(move |application| {
-        theme::tell(options.theme);
-        settings::apply(&browser::settings::Settings::load());
-        follow_session(&kept);
-        if let Some(first) = open(application, &options, &failure, &kept) {
-            let restoring = first.core.borrow_mut().take_restoring();
-            for session in restoring {
-                keep_or_fail(
-                    application,
-                    window::restore(application, &session, Rc::clone(&failure)),
-                    &failure,
-                    &kept,
-                );
+    let (failure, kept, started) = (Rc::clone(&failed), Rc::clone(&shells), Cell::new(false));
+    application.connect_command_line(move |application, line| {
+        let arguments: Vec<String> =
+            line.arguments().iter().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+        let options = match Options::parse(arguments) {
+            Ok(options) => options.from_folder(&line.cwd().unwrap_or_default()),
+            // The program read them first, and said what was wrong.
+            Err(error) => {
+                eprintln!("bek-browser: {error}\n{USAGE}");
+                return glib::ExitCode::FAILURE;
             }
+        };
+        if started.replace(true) {
+            open_more(application, &options, &failure, &kept);
+        } else {
+            start(application, &options, &failure, &kept);
         }
-        new_windows(application, &failure, &kept);
+        glib::ExitCode::SUCCESS
     });
-    // GTK is given no arguments: the browser reads its own.
-    let status = application.run_with_args::<&str>(&[]);
+    // GTK reads none of the arguments: the browser reads its own.
+    let mut given = vec!["bek-browser".to_owned()];
+    given.extend(arguments.iter().cloned());
+    let status = application.run_with_args(&given);
     status == glib::ExitCode::SUCCESS && !failed.get()
+}
+
+/// The browser's first window opened on what `options` say — and the
+/// other windows of the last session, when it restores it.
+fn start(
+    application: &gtk::Application,
+    options: &Options,
+    failure: &Rc<Cell<bool>>,
+    shells: &Shells,
+) {
+    theme::tell(options.theme);
+    settings::apply(&browser::settings::Settings::load());
+    follow_session(shells);
+    new_windows(application, failure, shells);
+    let Some(first) = open(application, options, failure, shells) else {
+        return;
+    };
+    let restoring = first.core.borrow_mut().take_restoring();
+    for session in restoring {
+        let restored = window::restore(application, &session, Rc::clone(failure));
+        keep_or_fail(application, restored, failure, shells);
+    }
+}
+
+/// What another start asked of the browser running: its addresses in
+/// tabs of the window last used; a new window for none, or a private one.
+fn open_more(
+    application: &gtk::Application,
+    options: &Options,
+    failure: &Rc<Cell<bool>>,
+    shells: &Shells,
+) {
+    let last = application.active_window();
+    let shell = shells
+        .borrow()
+        .iter()
+        .find(|shell| last.as_ref() == Some(shell.window.upcast_ref()))
+        .cloned();
+    match shell {
+        Some(shell) if !options.addresses.is_empty() && !options.private => {
+            shell.send(browser::Event::Open(options.addresses.clone()));
+            shell.window.present();
+        }
+        _ => {
+            let options = Options {
+                addresses: options.addresses.clone(),
+                private: options.private,
+                ..Options::default()
+            };
+            open(application, &options, failure, shells);
+        }
+    }
 }
 
 /// The windows' shells, kept while their windows are open.

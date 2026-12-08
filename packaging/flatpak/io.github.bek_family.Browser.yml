@@ -1,0 +1,47 @@
+# bek-browser on Flatpak: GNOME's runtime has GTK 4 and WebKitGTK 6.0.
+# Built offline from the crates `cargo xtask flatpak` vendors into
+# target/flatpak, which also builds this and bundles it.
+id: io.github.bek_family.Browser
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: bek-browser
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Where downloads go, as in any browser.
+  - --filesystem=xdg-download
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/bek-browser/cargo
+modules:
+  - name: bek-browser
+    buildsystem: simple
+    build-commands:
+      # Flathub's Rust for this runtime may be a release behind the one the
+      # crates name (rust-toolchain.toml); they build with it.
+      - cargo --offline build --release --locked --ignore-rust-version -p bek-browser
+      - install -Dm755 target/release/bek-browser /app/bin/bek-browser
+      - install -Dm644 packaging/io.github.bek_family.Browser.desktop /app/share/applications/io.github.bek_family.Browser.desktop
+      - install -Dm644 packaging/io.github.bek_family.Browser.svg /app/share/icons/hicolor/scalable/apps/io.github.bek_family.Browser.svg
+      - install -Dm644 packaging/io.github.bek_family.Browser.metainfo.xml /app/share/metainfo/io.github.bek_family.Browser.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .git
+      - type: dir
+        path: ../../target/flatpak/vendor
+        dest: vendor
+      - type: file
+        path: ../../target/flatpak/cargo-config.toml
+        dest: cargo
+        dest-filename: config.toml
