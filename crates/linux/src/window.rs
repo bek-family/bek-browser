@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use browser::session::Session;
 use browser::window_buttons::WindowButtons;
 use browser::{Event, Window, chrome};
 use gtk::gdk;
@@ -21,7 +22,8 @@ const DEFAULT_HEIGHT: i32 = 800;
 /// still fit, as on a phone held upright.
 const MIN_WIDTH: i32 = 400;
 
-/// A window opened on the pages `options` name, run by its shell.
+/// A window opened on the pages `options` name — a private one, when they
+/// say so — run by its shell.
 ///
 /// # Errors
 ///
@@ -31,16 +33,46 @@ pub fn open(
     options: &Options,
     failure: Rc<Cell<bool>>,
 ) -> Result<Rc<Shell>, Error> {
-    let mut core = Window::new(&options.addresses)?;
+    let core = Window::new(&options.addresses, options.private)?;
+    Ok(run(application, core, options, failure))
+}
+
+/// A window of the last session's opened.
+///
+/// # Errors
+///
+/// When the bar cannot be built from its own files.
+pub fn restore(
+    application: &gtk::Application,
+    session: &Session,
+    failure: Rc<Cell<bool>>,
+) -> Result<Rc<Shell>, Error> {
+    Ok(run(application, Window::restored(session)?, &Options::default(), failure))
+}
+
+/// The window of `core` shown, and run by its shell.
+fn run(
+    application: &gtk::Application,
+    mut core: Window,
+    options: &Options,
+    failure: Rc<Cell<bool>>,
+) -> Rc<Shell> {
     core.set_waker(crate::shell::waker());
     let shot = options.shot.clone().map(|path| shot::Shot::new(path, failure));
-    let shell = Rc::new(shell(application, core, shot));
+    let mut shell = shell(application, core, shot);
+    if options.private {
+        shell.session = Some(webkit::NetworkSession::new_ephemeral());
+    }
+    let shell = Rc::new(shell);
+    if let Some(session) = &shell.session {
+        crate::follow_downloads(session, &shell);
+    }
     crate::shell::register(&shell);
     paint_bar(&shell);
     input::listen(&shell);
     popup::listen(&shell);
     follow_window(&shell);
-    follow_theme(&shell, options.theme);
+    follow_theme(&shell);
     shell.start();
     if let Some(shot) = &shell.shot {
         shot.begin(&shell.window);
@@ -49,7 +81,7 @@ pub fn open(
         shot::on_signal(&shell.window, folder.clone());
     }
     shell.window.present();
-    Ok(shell)
+    shell
 }
 
 /// The window's widgets, around the core: the bar as its title bar, the
@@ -88,6 +120,7 @@ fn shell(application: &gtk::Application, core: Window, shot: Option<Rc<shot::Sho
         next: Cell::new(0),
         method: gtk::IMMulticontext::new(),
         dark: Cell::new(false),
+        session: None,
         shot,
     }
 }
@@ -158,10 +191,11 @@ fn text_scale(xft_dpi: i32) -> f32 {
     if (0.5..=4.0).contains(&scale) { scale } else { 1.0 }
 }
 
-/// The bar drawn again in the theme the desktop (or `--theme`) says.
-fn follow_theme(shell: &Rc<Shell>, chosen: theme::Theme) {
+/// The bar drawn again in the theme the desktop, the settings or
+/// `--theme` say.
+fn follow_theme(shell: &Rc<Shell>) {
     let told = Rc::downgrade(shell);
-    theme::follow(chosen, move |dark| {
+    theme::follow(move |dark| {
         if let Some(shell) = told.upgrade() {
             shell.dark.set(dark);
             shell.bar.queue_draw();

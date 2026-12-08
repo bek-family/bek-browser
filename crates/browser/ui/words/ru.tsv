@@ -1,0 +1,95 @@
+# The browser's own words in Russian: the English as its pages say it, a
+# tab, the Russian. What is not here is shown as it is.
+Opening the app	Приложение открывается
+This app could not be opened	Не удалось открыть приложение
+{name} is not installed	{name} не установлено
+New tab	Новая вкладка
+Back	Назад
+Forward	Вперёд
+Reload	Обновить
+Search or type an address	Введите запрос или адрес
+Bookmark	Закладка
+Open as app	Открыть как приложение
+Downloads	Загрузки
+Menu	Меню
+Find in page	Найти на странице
+Previous match	Предыдущее совпадение
+Next match	Следующее совпадение
+Close	Закрыть
+{count} matches	Совпадений: {count}
+1 match	1 совпадение
+No matches	Нет совпадений
+{host} wants to use your camera	{host} запрашивает доступ к камере
+{host} wants to use your microphone	{host} запрашивает доступ к микрофону
+{host} wants to use your camera and microphone	{host} запрашивает доступ к камере и микрофону
+{host} wants to share your screen	{host} запрашивает доступ к экрану
+{host} wants to know your location	{host} запрашивает ваше местоположение
+{host} wants to show notifications	{host} хочет показывать уведомления
+{host} asks for a permission	{host} запрашивает разрешение
+Allow	Разрешить
+Block	Запретить
+{host}'s certificate is not trusted: it may not be the site it says	Сертификату {host} нельзя доверять: возможно, это не тот сайт, за который он себя выдаёт
+Open anyway	Всё равно открыть
+Go back	Вернуться
+Minimize	Свернуть
+Maximize	Развернуть
+Show in folder	Показать в папке
+Nothing downloaded yet	Пока ничего не загружено
+Done	Готово
+Failed	Не удалось
+This page could not be opened	Не удалось открыть страницу
+This site may not be the one it says	Возможно, это не тот сайт, за который он себя выдаёт
+Its certificate is not trusted, so what you send it could be read or changed on the way.	Его сертификату нельзя доверять: то, что вы отправляете, могут прочитать или изменить по пути.
+New window	Новое окно
+New private window	Новое приватное окно
+Zoom	Масштаб
+Smaller	Меньше
+Larger	Больше
+Print	Печать
+Settings	Настройки
+Developer tools	Инструменты разработчика
+Search with	Поисковая система
+Look	Оформление
+As the desktop	Как в системе
+Light	Светлое
+Dark	Тёмное
+Language	Язык
+When it starts	При запуске
+Open the tabs left open	Открывать вкладки, оставшиеся открытыми
+Open the start page	Открывать начальную страницу
+Privacy	Конфиденциальность
+Block trackers and ads	Блокировать трекеры и рекламу
+Clear history	Очистить историю
+Clear cookies and site data	Очистить cookie и данные сайтов
+About	О программе
+Cleared	Очищено
+Your apps	Ваши приложения
+The apps you install show here.	Здесь появятся установленные вами приложения.
+Bookmarks	Закладки
+Recent sites	Недавние сайты
+Store	Магазин
+What it may do	Разрешения
+It only draws its page.	Оно только рисует свою страницу.
+Install	Установить
+Open	Открыть
+Update	Обновить
+Installing…	Установка…
+Try again	Повторить
+No store yet: name a repository in ~/.config/bek-browser/repository.	Магазина пока нет: укажите репозиторий в ~/.config/bek-browser/repository.
+Opening the store…	Магазин открывается…
+The store could not be read: {why}	Не удалось прочитать магазин: {why}
+The store has no apps yet.	В магазине пока нет приложений.
+Version {version} · {publisher}	Версия {version} · {publisher}
+Remove	Удалить
+Remove it and what it kept	Удалить вместе с его данными
+Keep what it saves	Сохранять данные
+Reach the sites it names	Обращаться к указанным сайтам
+Read and write your files	Читать и записывать ваши файлы
+Show notifications	Показывать уведомления
+Use the camera	Использовать камеру
+Play sound	Воспроизводить звук
+Know where you are	Знать ваше местоположение
+Read your contacts	Читать ваши контакты
+Close tab	Закрыть вкладку
+About the app	О приложении
+A private window: the sites you visit in it, their cookies and what they store are forgotten when it closes.	Приватное окно: сайты, которые вы в нём открываете, их cookie и сохранённые данные забудутся, когда оно закроется.

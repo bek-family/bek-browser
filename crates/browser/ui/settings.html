@@ -1,0 +1,43 @@
+<div class="settings">
+  <div class="page">
+    <span class="title" data-t="settings-title">Settings</span>
+    <span class="heading" data-t="settings-search">Search with</span>
+    <div class="group">
+      <div class="choice" data-control="search" data-value="duckduckgo"><span class="label">DuckDuckGo</span><input type="radio"></div>
+      <div class="choice" data-control="search" data-value="google"><span class="label">Google</span><input type="radio"></div>
+      <div class="choice" data-control="search" data-value="bing"><span class="label">Bing</span><input type="radio"></div>
+      <div class="choice" data-control="search" data-value="yandex"><span class="label">Yandex</span><input type="radio"></div>
+    </div>
+    <span class="heading" data-t="settings-look">Look</span>
+    <div class="group">
+      <div class="choice" data-control="look" data-value="system"><span class="label" data-t="settings-look-system">As the desktop</span><input type="radio"></div>
+      <div class="choice" data-control="look" data-value="light"><span class="label" data-t="settings-look-light">Light</span><input type="radio"></div>
+      <div class="choice" data-control="look" data-value="dark"><span class="label" data-t="settings-look-dark">Dark</span><input type="radio"></div>
+    </div>
+    <span class="heading" data-t="settings-language">Language</span>
+    <div class="group">
+      <div class="choice" data-control="language" data-value="desktop"><span class="label" data-t="settings-language-desktop">As the desktop</span><input type="radio"></div>
+      <div class="choice" data-control="language" data-value="en"><span class="label">English</span><input type="radio"></div>
+      <div class="choice" data-control="language" data-value="uz"><span class="label">Oʻzbekcha</span><input type="radio"></div>
+      <div class="choice" data-control="language" data-value="ru"><span class="label">Русский</span><input type="radio"></div>
+    </div>
+    <span class="heading" data-t="settings-on-start">When it starts</span>
+    <div class="group">
+      <div class="choice" data-control="on-start" data-value="last"><span class="label" data-t="settings-on-start-last">Open the tabs left open</span><input type="radio"></div>
+      <div class="choice" data-control="on-start" data-value="start"><span class="label" data-t="settings-on-start-start">Open the start page</span><input type="radio"></div>
+    </div>
+    <span class="heading" data-t="settings-privacy">Privacy</span>
+    <div class="group">
+      <div class="choice" data-control="block"><span class="label" data-t="settings-block">Block trackers and ads</span><input type="checkbox" switch id="block"></div>
+      <div class="choice" data-control="clear-history"><span class="label" data-t="settings-clear-history">Clear history</span><span class="hint" id="cleared-history"></span></div>
+      <div class="choice" data-control="clear-data"><span class="label" data-t="settings-clear-data">Clear cookies and site data</span><span class="hint" id="cleared-data"></span></div>
+    </div>
+    <span class="heading" data-t="settings-about">About</span>
+    <div class="group">
+      <div class="choice"><span class="label">bek-browser</span><span class="hint" id="version"></span></div>
+    </div>
+  </div>
+  <div hidden id="words">
+    <span id="word-cleared" data-t="settings-cleared">Cleared</span>
+  </div>
+</div>

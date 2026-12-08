@@ -25,8 +25,9 @@ pub struct Installed {
     pub allowed: Vec<String>,
 }
 
-/// The apps installed, as the browser keeps them.
-#[derive(Debug)]
+/// The apps installed, as the browser keeps them; by default none, kept
+/// nowhere (a store of no repository installs none).
+#[derive(Debug, Default)]
 pub struct Shelf {
     folder: PathBuf,
     list: Vec<Installed>,

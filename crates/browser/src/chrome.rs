@@ -13,6 +13,7 @@ use render::{Bitmap, Canvas, Fonts, Rect};
 use crate::address::{self, Security};
 use crate::field_view::{self, FieldView};
 use crate::input::Cursor;
+use crate::language::Language;
 use crate::prompts::Prompt;
 use crate::tabs::{Tab, TabId};
 pub use crate::view::Error;
@@ -43,6 +44,7 @@ pub enum Control {
     Stop,
     Address,
     ZoomReset,
+    Bookmark,
     OpenAsApp,
     Downloads,
     Menu,
@@ -75,6 +77,16 @@ pub struct Shown<'a> {
     pub downloads: bool,
     /// Which popup is open: the button that opened it shows pressed.
     pub open: Option<Control>,
+    /// Whether the page in front is kept as a bookmark.
+    pub bookmarked: bool,
+    pub frame: Frame,
+}
+
+/// The window the bar is the title bar of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Frame {
+    /// Whether it is a private window.
+    pub private: bool,
     pub maximized: bool,
 }
 
@@ -99,6 +111,8 @@ struct Parts {
     address: NodeId,
     security: NodeId,
     zoom: NodeId,
+    star: NodeId,
+    star_icon: NodeId,
     app_link: NodeId,
     downloads: NodeId,
     menu: NodeId,
@@ -123,8 +137,8 @@ impl Chrome {
     ///
     /// When its markup or stylesheet is wrong: a fault of the build, which
     /// a test catches.
-    pub fn new() -> Result<Self, Error> {
-        let view = View::new(MARKUP, STYLE)?;
+    pub fn new(language: Language) -> Result<Self, Error> {
+        let view = View::new(MARKUP, STYLE, language)?;
         let parts = Parts::find(&view)?;
         let address = FieldView::find(&view, "address-line")?;
         let rows = rows::Rows::find(&view)?;
@@ -144,8 +158,10 @@ impl Chrome {
         let editing = matches!(shown.address, field_view::Shown::Editing(..));
         self.view.document.toggle_class(self.parts.address, "focused", editing)?;
         self.address.show(&mut self.view, shown.address)?;
+        let root = self.view.find_in(page::dom::ROOT, ".chrome")?;
+        self.view.document.toggle_class(root, "private", shown.frame.private)?;
         self.rows.show(&mut self.view, shown.finding, shown.prompt)?;
-        let icon = if shown.maximized { "filter_none" } else { "crop_square" };
+        let icon = if shown.frame.maximized { "filter_none" } else { "crop_square" };
         self.view.write(self.parts.maximize_icon, icon)?;
         Ok(())
     }
@@ -203,6 +219,7 @@ impl Chrome {
             "stop" => Control::Stop,
             "address" => Control::Address,
             "zoom-reset" => Control::ZoomReset,
+            "bookmark" => Control::Bookmark,
             "open-as-app" => Control::OpenAsApp,
             "downloads" => Control::Downloads,
             "menu" => Control::Menu,
@@ -222,6 +239,7 @@ impl Chrome {
         let node = match control {
             Control::Menu => self.parts.menu,
             Control::Downloads => self.parts.downloads,
+            Control::Address => self.parts.address,
             _ => return None,
         };
         let (size, scale) = (self.view.viewport.rect, self.view.viewport.scale);
@@ -352,6 +370,10 @@ impl Chrome {
         view.show(parts.zoom, tab.zoom != crate::tabs::NORMAL_ZOOM)?;
         view.show(parts.downloads, shown.downloads)?;
         view.show(parts.app_link, tab.app_link.is_some() && !editing)?;
+        let web = tab.address.starts_with("https://") || tab.address.starts_with("http://");
+        view.show(parts.star, web && !editing)?;
+        view.document.toggle_class(parts.star, "kept", shown.bookmarked)?;
+        view.document.toggle_class(parts.star_icon, "outlined", !shown.bookmarked)?;
         Ok(())
     }
 
@@ -361,7 +383,7 @@ impl Chrome {
         document.toggle_class(node, "tab", true)?;
         document.set_attribute(node, "data-control", "tab")?;
         document.set_attribute(node, "data-tab", &id.0.to_string())?;
-        document.set_markup(node, TAB)?.map_err(Error::Markup)?;
+        self.view.set_markup(node, TAB)?;
         Ok(TabElement { id, node, icon: None })
     }
 
@@ -392,6 +414,8 @@ impl Parts {
             address: view.find("address")?,
             security: view.find("security")?,
             zoom: view.find("zoom")?,
+            star: view.find("star")?,
+            star_icon: view.find("star-icon")?,
             app_link: view.find("app-link")?,
             downloads: view.find("downloads")?,
             menu: view.find("menu")?,

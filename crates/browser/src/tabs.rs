@@ -47,6 +47,10 @@ pub struct Tab {
     pub trusted: bool,
     /// The Bek app the page says is its own (`<link rel="bek-app">`).
     pub app_link: Option<String>,
+    /// Whether it shows the browser's page saying why its address could
+    /// not be opened (or is not trusted): a page not kept in the history,
+    /// until it goes elsewhere or is loaded again.
+    pub failed: bool,
 }
 
 impl Tab {
@@ -63,6 +67,7 @@ impl Tab {
             zoom: NORMAL_ZOOM,
             trusted: true,
             app_link: None,
+            failed: false,
         }
     }
 

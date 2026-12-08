@@ -1,0 +1,22 @@
+/* The browser's settings: groups of choices on cards, a column in the
+   middle of the tab, on Bek UI's ground. */
+
+.settings {
+  display: flex; flex-direction: column; align-items: center;
+  min-height: 100vh; padding: 32px 24px; box-sizing: border-box;
+  background: var(--ground); color: var(--on-bar);
+}
+.page { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 640px; }
+.title { font-size: 26px; font-weight: 600; margin-bottom: 8px; }
+.heading { font-size: 13px; font-weight: 600; color: var(--on-bar-muted); margin-top: 12px; }
+.group { display: flex; flex-direction: column; border-radius: 18px; background: var(--bar); }
+.choice {
+  display: flex; flex-direction: row; align-items: center; gap: 12px;
+  min-height: 50px; padding: 0 16px; border-top: 1px solid var(--hairline); cursor: pointer;
+}
+.choice:first-child { border-top: none; border-radius: 18px 18px 0 0; }
+.choice:last-child { border-radius: 0 0 18px 18px; }
+.choice:only-child { border-radius: 18px; }
+.choice:hover { background: var(--hover); }
+.choice .label { flex: 1; font-size: 14px; }
+.choice .hint { font-size: 13px; color: var(--on-bar-muted); }

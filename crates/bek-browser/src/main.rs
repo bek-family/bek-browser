@@ -1,5 +1,6 @@
-//! `bek-browser [address…] [--theme system|light|dark] [--shot out.png]
-//! [--shots folder]`: the browser, a tab for each address. With `--shot`,
+//! `bek-browser [address…] [--private] [--theme system|light|dark]
+//! [--shot out.png] [--shots folder]`: the browser, a tab for each
+//! address; with `--private`, in a private window. With `--shot`,
 //! its window saved as a PNG once the pages have loaded, and the browser
 //! ended; with `--shots`, saved into the folder each time SIGUSR1 comes.
 
@@ -11,7 +12,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(error) => {
             eprintln!(
-                "bek-browser: {error}\nusage: bek-browser [address…] [--theme system|light|dark] [--shot out.png] [--shots folder]"
+                "bek-browser: {error}\nusage: bek-browser [address…] [--private] [--theme system|light|dark] [--shot out.png] [--shots folder]"
             );
             return ExitCode::FAILURE;
         }
@@ -32,6 +33,7 @@ fn options(mut arguments: impl Iterator<Item = String>) -> Result<linux::Options
                 let folder = arguments.next().ok_or("--shots names the folder to save into")?;
                 options.shots = Some(PathBuf::from(folder));
             }
+            "--private" => options.private = true,
             "--theme" => {
                 let name = arguments.next().ok_or("--theme is system, light or dark")?;
                 options.theme = linux::Theme::named(&name).ok_or(format!("no theme {name}"))?;
@@ -53,8 +55,11 @@ mod tests {
 
     #[test]
     fn addresses_a_shot_and_a_theme_are_read_in_any_order() {
-        let options = parsed(&["--theme", "dark", "a.com", "--shot", "out.png", "b.com"]).unwrap();
+        let options =
+            parsed(&["--theme", "dark", "a.com", "--shot", "out.png", "b.com", "--private"])
+                .unwrap();
         assert_eq!(options.addresses, ["a.com", "b.com"]);
+        assert!(options.private);
         assert_eq!(options.shot, Some(PathBuf::from("out.png")));
         assert_eq!(options.theme, linux::Theme::Dark);
     }

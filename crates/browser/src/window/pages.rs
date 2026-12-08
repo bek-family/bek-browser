@@ -1,7 +1,7 @@
 //! What pages say about themselves, and what becomes of downloads: each
 //! kept on its tab, some asking the person a question, some opening tabs.
 
-use super::{Effect, Outcome, Window};
+use super::{Effect, Outcome, Window, record};
 use crate::downloads;
 use crate::popup::Kind;
 use crate::prompts::{self, Prompt, Question};
@@ -23,6 +23,9 @@ impl Window {
                 Vec::new()
             }
             News::Untrusted { id: asked, uri } => {
+                if let Some(tab) = self.tabs.get_mut(id) {
+                    tab.failed = true;
+                }
                 let host = prompts::host_of(&uri).to_owned();
                 self.prompts.ask(Prompt {
                     id: asked,
@@ -66,9 +69,28 @@ impl Window {
             return;
         };
         match news {
-            News::Title(title) => tab.title = title,
-            News::Address(address) => tab.address = address,
-            News::Loading(loading) => tab.loading = loading,
+            News::Title(title) => {
+                if title != tab.title && !tab.failed {
+                    record(&self.profile, &mut self.own_history, |history| {
+                        history.titled(&tab.address, &title);
+                    });
+                }
+                tab.title = title;
+            }
+            News::Address(address) => {
+                tab.failed &= address == tab.address;
+                tab.address = address;
+            }
+            News::Failed => tab.failed = true,
+            News::Loading(loading) => {
+                if tab.loading && !loading && !tab.failed {
+                    record(&self.profile, &mut self.own_history, |history| {
+                        history.visited(&tab.address, now());
+                        history.titled(&tab.address, &tab.title);
+                    });
+                }
+                tab.loading = loading;
+            }
             News::Progress(percent) => tab.progress = percent.min(100),
             News::History { back, forward } => tab.history = crate::tabs::History { back, forward },
             News::Icon(icon) => {
@@ -107,4 +129,10 @@ impl Window {
         self.prompts.answer(id);
         vec![Effect::Answer { id, allow }]
     }
+}
+
+/// Now, in seconds since 1970.
+fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
 }

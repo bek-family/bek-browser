@@ -11,9 +11,12 @@ use crate::tabs::TabId;
 impl Window {
     /// The start page made to show the store as it is now.
     pub(super) fn show_start(&mut self) {
-        if let Err(error) = self.start_page.show(&self.store) {
+        let profile = self.profile.borrow();
+        let history = self.own_history.as_ref().unwrap_or(&profile.history);
+        if let Err(error) = self.start_page.show(&profile.store, (history, &profile.bookmarks)) {
             eprintln!("bek-browser: {error}");
         }
+        drop(profile);
         self.redraws.start = true;
     }
 
@@ -58,8 +61,14 @@ impl Window {
                 }
                 self.load_in(tab, &uri)
             }
+            Action::Visit(uri) => {
+                if let Some(shown) = self.tabs.get_mut(tab) {
+                    shown.address.clone_from(&uri);
+                }
+                self.load_in(tab, &uri)
+            }
             Action::Install(name) => {
-                self.store.install(&name);
+                self.profile_mut().store.install(&name);
                 Vec::new()
             }
             Action::Details(name) => {
@@ -71,18 +80,18 @@ impl Window {
                 Vec::new()
             }
             Action::Allow { app, need, on } => {
-                self.store.allow(&app, &need, on);
+                self.profile_mut().store.allow(&app, &need, on);
                 Vec::new()
             }
             Action::Remove(name) => {
                 if self.start_page.press_remove() {
-                    self.store.remove(&name);
+                    self.profile_mut().store.remove(&name);
                     self.start_page.open_details(None);
                 }
                 Vec::new()
             }
         };
-        self.show_start();
+        self.profile_mut().changed();
         effects
     }
 }

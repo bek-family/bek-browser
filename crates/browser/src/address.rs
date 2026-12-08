@@ -28,12 +28,14 @@ const SCHEMES: [&str; 5] = ["http://", "https://", "file://", "about:", "bek://"
 /// machine, which seldom has a certificate.
 const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 /// Where a search goes; the words follow, encoded.
-const SEARCH: &str = "https://duckduckgo.com/?q=";
+pub const SEARCH: &str = "https://duckduckgo.com/?q=";
 
 /// The blank page, which the field shows as empty.
 pub const BLANK: &str = "about:blank";
 /// The start page a new tab opens on: the apps installed, and the store.
 pub const START: &str = "bek://start";
+/// The browser's settings.
+pub const SETTINGS: &str = "bek://settings";
 /// What an app installed from the store is opened by: `bek://<name>`.
 pub const APP: &str = "bek://";
 
@@ -41,6 +43,16 @@ pub const APP: &str = "bek://";
 /// for nothing but spaces.
 #[must_use]
 pub fn resolve(text: &str, exists: impl Fn(&Path) -> bool) -> Option<String> {
+    resolve_searching(text, exists, SEARCH)
+}
+
+/// As [`resolve`], words searched for at `search` (the words follow it).
+#[must_use]
+pub fn resolve_searching(
+    text: &str,
+    exists: impl Fn(&Path) -> bool,
+    search: &str,
+) -> Option<String> {
     let text = text.trim();
     if text.is_empty() {
         return None;
@@ -57,7 +69,7 @@ pub fn resolve(text: &str, exists: impl Fn(&Path) -> bool) -> Option<String> {
         let scheme = if LOCAL_HOSTS.contains(&name) { "http" } else { "https" };
         return Some(format!("{scheme}://{text}"));
     }
-    Some(format!("{SEARCH}{}", encoded(text)))
+    Some(format!("{search}{}", encoded(text)))
 }
 
 /// What the field shows for the page at `uri`: nothing for the blank page.
@@ -156,6 +168,7 @@ pub fn installed_app(uri: &str) -> Option<&str> {
     let name = uri.strip_prefix(APP)?.trim_end_matches('/');
     let lawful = !name.is_empty()
         && uri != START
+        && uri != SETTINGS
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');

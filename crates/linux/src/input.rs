@@ -174,6 +174,8 @@ fn key(keyval: gdk::Key) -> Option<Key> {
         gdk::Key::Delete | gdk::Key::KP_Delete => Key::Delete,
         gdk::Key::Left | gdk::Key::KP_Left => Key::Left,
         gdk::Key::Right | gdk::Key::KP_Right => Key::Right,
+        gdk::Key::Up | gdk::Key::KP_Up => Key::Up,
+        gdk::Key::Down | gdk::Key::KP_Down => Key::Down,
         gdk::Key::Home | gdk::Key::KP_Home => Key::Home,
         gdk::Key::End | gdk::Key::KP_End => Key::End,
         gdk::Key::Tab | gdk::Key::ISO_Left_Tab => Key::Tab,

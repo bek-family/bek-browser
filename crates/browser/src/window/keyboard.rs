@@ -20,6 +20,8 @@ enum Edit {
     },
     /// Escape: given up.
     GivenUp,
+    /// Up or Down: a suggestion chosen, so many along.
+    Choose(isize),
     Copy(String),
     /// Cut: copied, and its text changed.
     Cut(String),
@@ -46,8 +48,19 @@ impl Window {
             return Outcome::default();
         };
         let effects = match (self.focus, edit) {
-            (_, Edit::Moved) | (Focus::Address, Edit::Changed) => Vec::new(),
-            (_, Edit::Copy(text)) | (Focus::Address, Edit::Cut(text)) => vec![Effect::Copy(text)],
+            (_, Edit::Moved) | (Focus::Find | Focus::Page, Edit::Choose(_)) => Vec::new(),
+            (_, Edit::Copy(text)) => vec![Effect::Copy(text)],
+            (Focus::Address, Edit::Changed) => self.suggest(),
+            (Focus::Address, Edit::Cut(text)) => {
+                let mut effects = vec![Effect::Copy(text)];
+                effects.extend(self.suggest());
+                effects
+            }
+            (Focus::Address, Edit::Choose(by)) => {
+                self.choose(by);
+                self.refresh_popup();
+                Vec::new()
+            }
             (_, Edit::Paste) => vec![Effect::Paste],
             (Focus::Address, Edit::Sent { .. }) => self.submit(),
             (Focus::Address, Edit::GivenUp) => self.leave_field(),
@@ -75,7 +88,7 @@ impl Window {
                 if let Some(field) = &mut self.address {
                     field.insert(text);
                 }
-                Outcome::taken(Vec::new())
+                Outcome::taken(self.suggest())
             }
             Focus::Find => {
                 if let Some(find) = &mut self.find {
@@ -110,7 +123,9 @@ impl Window {
     /// the keyboard given back to its page; nothing for an empty field.
     fn submit(&mut self) -> Vec<Effect> {
         let text = self.address.as_ref().map(|field| field.text().to_owned()).unwrap_or_default();
-        let Some(uri) = address::resolve(&text, self.exists) else {
+        let Some(uri) =
+            self.chosen().or_else(|| address::resolve_searching(&text, self.exists, self.search()))
+        else {
             return Vec::new();
         };
         let tab = self.tabs.current().id;
@@ -126,7 +141,9 @@ impl Window {
     pub(super) fn leave_field(&mut self) -> Vec<Effect> {
         self.focus = Focus::Page;
         self.address = None;
-        vec![Effect::FocusPage(self.tabs.current().id)]
+        let mut effects = self.put_suggestions_away();
+        effects.push(Effect::FocusPage(self.tabs.current().id));
+        effects
     }
 }
 
@@ -135,6 +152,8 @@ fn edit(field: &mut Field, key: Key, modifiers: Modifiers) -> Edit {
     let motion = match (key, modifiers.control) {
         (Key::Enter, _) => return Edit::Sent { shift: modifiers.shift },
         (Key::Escape, _) => return Edit::GivenUp,
+        (Key::Up, _) => return Edit::Choose(-1),
+        (Key::Down, _) => return Edit::Choose(1),
         (Key::Character(letter), true) => return clipboard(field, letter),
         (Key::Backspace, _) => {
             field.backspace();

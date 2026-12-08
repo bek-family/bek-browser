@@ -8,6 +8,7 @@ use page::{Images, Viewport};
 use render::{Canvas, Color, Fonts, Rect};
 
 use crate::input::Cursor;
+use crate::language::Language;
 
 /// The browser's colours, light and dark, which every page of its own
 /// shares.
@@ -31,27 +32,52 @@ impl From<Limit> for Error {
     }
 }
 
-/// A page, and where it was last drawn.
+/// A page, where it was last drawn, and the language it speaks.
 pub struct View {
     pub document: Document,
     pub images: Images,
     pub viewport: Viewport,
+    pub language: Language,
 }
 
 impl View {
-    /// The page `markup` describes, styled by the shared colours and then
-    /// `style`.
+    /// The page `markup` describes, in `language`, styled by the shared
+    /// colours and then `style`.
     ///
     /// # Errors
     ///
     /// When the markup or a stylesheet is wrong.
-    pub fn new(markup: &str, style: &str) -> Result<Self, Error> {
+    pub fn new(markup: &str, style: &str, language: Language) -> Result<Self, Error> {
         let mut document = Document::new();
-        document.set_markup(ROOT, markup)?.map_err(Error::Markup)?;
+        document.set_markup(ROOT, &language.markup(markup))?.map_err(Error::Markup)?;
         document.add_stylesheet(TOKENS)?;
         document.add_stylesheet(style)?;
         let viewport = Viewport::new(Rect::new(0.0, 0.0, 0.0, 0.0), false);
-        Ok(Self { document, images: Images::default(), viewport })
+        Ok(Self { document, images: Images::default(), viewport, language })
+    }
+
+    /// The page `markup` describes again, in `language`, scrolled as this
+    /// one is: built from the same markup, its elements are numbered the
+    /// same.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::new`].
+    pub fn translated(&self, markup: &str, style: &str, language: Language) -> Result<Self, Error> {
+        let mut view = Self::new(markup, style, language)?;
+        view.document.scroll.clone_from(&self.document.scroll);
+        Ok(view)
+    }
+
+    /// `node`'s children made what `markup` describes, in the page's
+    /// language: a template's copy.
+    ///
+    /// # Errors
+    ///
+    /// When the markup is wrong, or too much for a document to hold.
+    pub fn set_markup(&mut self, node: NodeId, markup: &str) -> Result<(), Error> {
+        let markup = self.language.markup(markup);
+        self.document.set_markup(node, &markup)?.map_err(Error::Markup)
     }
 
     /// The element `#id`.

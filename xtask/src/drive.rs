@@ -1,4 +1,5 @@
-//! `cargo xtask try [--theme T] [--open a,b] step…`: the browser driven
+//! `cargo xtask try [--theme T] [--private] [--keep] [--open a,b] step…`:
+//! the browser driven
 //! under Xvfb as a person drives it — xdotool's clicks, drags and keys,
 //! through X like a mouse and a keyboard — its window saved between the
 //! steps. Places are in the shots' pixels: the bar's top left is 0 0
@@ -16,7 +17,10 @@
 //! `{server}` in `--open`'s addresses is its address
 //! (`{server}/pages/b2.html`, `{server}/apps/counter.wasm`). What only a
 //! site does — a download, a site's icon, an app fetched, the store — is
-//! tried there. The browser keeps its data under `target/try` for the run.
+//! tried there. The browser keeps its data under `target/try` for the run;
+//! `--keep` keeps the last run's too, as a start after a quit finds it
+//! (the tabs it left open, its settings). `--private` opens a private
+//! window.
 //!
 //! xdotool types what the keyboard has no key for by remapping a key for
 //! a moment, which Xvfb's clients do not always see in time: letters
@@ -65,11 +69,13 @@ pub fn run(arguments: &[String]) -> Result {
             *option = option.replace("{server}", &address);
         }
     }
-    let result = Session::start(&options, repository.as_deref()).and_then(|mut session| {
-        let done = steps.iter().try_for_each(|step| session.step(step));
-        session.end();
-        done
-    });
+    let keep = options.iter().position(|option| option == "--keep").map(|at| options.remove(at));
+    let result =
+        Session::start(&options, repository.as_deref(), keep.is_some()).and_then(|mut session| {
+            let done = steps.iter().try_for_each(|step| session.step(step));
+            session.end();
+            done
+        });
     if let Some(mut server) = server {
         let _ = server.kill();
         let _ = server.wait();
@@ -111,7 +117,7 @@ fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
             "--theme" => {
                 options.extend(["--theme".to_owned(), rest.next().cloned().unwrap_or_default()]);
             }
-            "--serve" => options.push("--serve".to_owned()),
+            "--serve" | "--private" | "--keep" => options.push(argument.clone()),
             "--open" => {
                 options.extend(rest.next().iter().flat_map(|a| a.split(',')).map(str::to_owned));
             }
@@ -122,7 +128,7 @@ fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 impl Session {
-    fn start(options: &[String], repository: Option<&Path>) -> Result<Self> {
+    fn start(options: &[String], repository: Option<&Path>, keep: bool) -> Result<Self> {
         let display = free_display();
         let xvfb = Command::new("Xvfb")
             .args([display.as_str(), "-screen", "0", SCREEN, "-nolisten", "tcp"])
@@ -130,8 +136,11 @@ impl Session {
             .spawn()?;
         let out = root().join("target/try");
         let raw = out.join("raw");
-        for emptied in [raw.clone(), out.join("data"), out.join("config")] {
-            let _ = std::fs::remove_dir_all(emptied);
+        let _ = std::fs::remove_dir_all(&raw);
+        if !keep {
+            for emptied in [out.join("data"), out.join("config")] {
+                let _ = std::fs::remove_dir_all(emptied);
+            }
         }
         std::fs::create_dir_all(&raw)?;
         wait_for(&Path::new("/tmp/.X11-unix").join(format!("X{}", &display[1..])), START)?;
@@ -144,7 +153,8 @@ impl Session {
             .env("DISPLAY", &display)
             .env("GDK_BACKEND", "x11")
             // What the browser keeps, apart from the person's: emptied for
-            // each run. What it compiles is kept from one run to the next.
+            // each run unless kept. What it compiles is kept from one run
+            // to the next.
             .env("XDG_DATA_HOME", out.join("data"))
             .env("XDG_CONFIG_HOME", out.join("config"))
             .env("XDG_CACHE_HOME", root().join("target/cache"))

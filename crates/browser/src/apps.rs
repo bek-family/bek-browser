@@ -8,7 +8,9 @@ mod desk;
 mod input;
 mod load;
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
@@ -16,9 +18,10 @@ use apphost::{App, Manifest};
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
-pub use self::desk::{data_folder, locale};
+pub use self::desk::{cache_folder, data_folder, locale};
 pub use self::input::AppInput;
 pub use self::load::engine;
+use crate::language::Language;
 use crate::view::View;
 
 /// How wide an app's page is: the phone's page (536 pixels, the screen of
@@ -27,6 +30,9 @@ pub const COLUMN: f32 = 536.0;
 /// What is around the column, in each theme: Bek UI's ground.
 const LIGHT_GROUND: Color = Color::rgb(0xF2_F3_F7);
 const DARK_GROUND: Color = Color::rgb(0x0E_0E_12);
+
+/// What a tab says when the app its address names is not installed.
+pub(crate) const NOT_INSTALLED: &str = "{name} is not installed";
 
 const STATUS: &str = include_str!("../ui/app-status.html");
 const STATUS_STYLE: &str = include_str!("../ui/app-status.css");
@@ -60,6 +66,66 @@ pub struct AppTab {
     waker: Waker,
     /// What the person lets it do, for an app installed from the store.
     allowed: Option<Vec<String>>,
+    /// Where its data is kept in place of the browser's data folder: a
+    /// private window's, gone with it.
+    data: Option<PathBuf>,
+}
+
+/// A private window's apps' data: a folder of its own, removed when the
+/// window closes.
+#[derive(Debug)]
+pub struct Scratch(PathBuf);
+
+/// What a scratch folder's name starts with; the browser's process number
+/// and the folder's follow.
+const SCRATCH: &str = "bek-browser-private-";
+
+impl Scratch {
+    /// A folder no other window has, made when an app first keeps
+    /// something in it. Those a browser left behind, ended before it could
+    /// remove them, are removed first.
+    #[must_use]
+    pub fn new() -> Self {
+        static MADE: AtomicU64 = AtomicU64::new(0);
+        let folder = std::env::temp_dir();
+        sweep(&folder);
+        let number = MADE.fetch_add(1, Ordering::Relaxed);
+        Self(folder.join(format!("{SCRATCH}{}-{number}", std::process::id())))
+    }
+
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Default for Scratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The scratch folders in `folder` of browsers no longer running removed.
+fn sweep(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(process) = name.to_str().and_then(|name| name.strip_prefix(SCRATCH)) else {
+            continue;
+        };
+        let process = process.split('-').next().unwrap_or_default();
+        if process.parse::<u32>().is_ok() && !Path::new("/proc").join(process).exists() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 impl AppTab {
@@ -98,7 +164,16 @@ impl AppTab {
             redraw: true,
             waker,
             allowed,
+            data: None,
         }
+    }
+
+    /// The tab, its app's data kept under `folder` (a private window's
+    /// [`Scratch`]) instead of the browser's data folder.
+    #[must_use]
+    pub fn kept_in(mut self, folder: Option<&Path>) -> Self {
+        self.data = folder.map(Path::to_path_buf);
+        self
     }
 
     /// A tab that cannot show the app at `uri`, saying `why`.
@@ -154,12 +229,13 @@ impl AppTab {
 
     /// The tab drawn over the whole of `canvas`, `device` of its pixels a
     /// pixel of the window's and the page `zoom` percent large: the app's
-    /// page in its column, or what the tab says until it runs.
+    /// page in its column, or what the tab says until it runs, in
+    /// `language`.
     pub fn draw(
         &mut self,
         canvas: &mut Canvas,
         fonts: &mut Fonts,
-        dark: bool,
+        (dark, language): (bool, Language),
         (device, zoom): (f32, u16),
     ) {
         if dark != self.dark {
@@ -178,8 +254,8 @@ impl AppTab {
                 let (document, images) = app.page();
                 page::draw(document, self.viewport, canvas, fonts, images);
             }
-            State::Loading(_) => draw_status(canvas, fonts, (dark, device), None),
-            State::Failed(why) => draw_status(canvas, fonts, (dark, device), Some(why)),
+            State::Loading(_) => draw_status(canvas, fonts, (dark, device, language), None),
+            State::Failed(why) => draw_status(canvas, fonts, (dark, device, language), Some(why)),
         }
     }
 
@@ -208,6 +284,7 @@ impl AppTab {
     #[must_use]
     pub fn reloaded(&self) -> Self {
         Self::allowed(&self.uri, self.allowed.clone(), Arc::clone(&self.waker))
+            .kept_in(self.data.as_deref())
     }
 
     /// The page's Back: whether it took it.
@@ -235,8 +312,12 @@ impl AppTab {
         let (locale, language) = locale();
         self.title = manifest.as_ref().map(|manifest| manifest.title(&language).to_owned());
         let waker = Arc::clone(&self.waker);
-        let setup =
+        let mut setup =
             desk::setup(manifest.as_ref(), self.allowed.as_deref(), (&locale, self.dark), waker);
+        if let Some(folder) = &self.data {
+            let own = setup.data.strip_prefix(data_folder()).map(Path::to_path_buf);
+            setup.data = folder.join(own.unwrap_or_else(|_| PathBuf::from("apps")));
+        }
         let engine = engine()?;
         App::start(&engine, bytes, setup).map_err(|error| error.to_string())
     }
@@ -273,10 +354,10 @@ impl AppTab {
 fn draw_status(
     canvas: &mut Canvas,
     fonts: &mut Fonts,
-    (dark, scale): (bool, f32),
+    (dark, scale, language): (bool, f32, Language),
     failure: Option<&str>,
 ) {
-    let Ok(mut view) = View::new(STATUS, STATUS_STYLE) else {
+    let Ok(mut view) = View::new(STATUS, STATUS_STYLE, language) else {
         return;
     };
     let words = if failure.is_some() { "word-failed" } else { "word-loading" };
@@ -299,6 +380,32 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    #[test]
+    fn a_private_windows_app_keeps_its_data_in_a_folder_gone_with_the_window() {
+        let scratch = Scratch::new();
+        let folder = scratch.folder().to_path_buf();
+        std::fs::create_dir_all(folder.join("apps/counter")).unwrap();
+        let app = AppTab::failed("bek://counter", "gone", Arc::new(|| {}));
+        let app = app.kept_in(Some(&folder));
+        assert_eq!(app.reloaded().data.as_deref(), Some(folder.as_path()), "kept there again");
+        assert_ne!(Scratch::new().folder(), folder, "each window its own");
+        drop(scratch);
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn a_scratch_folder_a_browser_left_behind_is_removed_once_it_has_ended() {
+        let folder = std::env::temp_dir().join(format!("bek-sweep-{}", std::process::id()));
+        // No process has the largest number a process may have.
+        let (left, living) =
+            (folder.join(format!("{SCRATCH}4194304-0")), folder.join(format!("{SCRATCH}1-0")));
+        std::fs::create_dir_all(left.join("apps")).unwrap();
+        std::fs::create_dir_all(&living).unwrap();
+        sweep(&folder);
+        assert!(!left.exists() && living.exists(), "process 1 is running");
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     /// The counter, from `tests/apps`, running.
     fn counter() -> AppTab {
@@ -325,7 +432,7 @@ mod tests {
         let (mut app, mut fonts) = (counter(), Fonts::new());
         assert_eq!(app.title(), Some("Counter"));
         let mut canvas = Canvas::new(900, 700);
-        app.draw(&mut canvas, &mut fonts, false, (1.0, 100));
+        app.draw(&mut canvas, &mut fonts, (false, Language::English), (1.0, 100));
         assert_eq!(app.viewport.rect, Rect::new(182.0, 0.0, COLUMN, 700.0), "in the middle");
         assert!(page_text(&mut app).contains("\"0\""));
         let State::Running(running) = &mut app.state else { unreachable!() };
@@ -344,6 +451,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(matches!(&app.state, State::Failed(why) if why.contains("/nowhere/at/all.wasm")));
-        app.draw(&mut Canvas::new(600, 400), &mut Fonts::new(), true, (2.0, 100));
+        app.draw(
+            &mut Canvas::new(600, 400),
+            &mut Fonts::new(),
+            (true, Language::English),
+            (2.0, 100),
+        );
     }
 }

@@ -27,13 +27,14 @@ fn at_rest(tabs: &Tabs) -> Shown<'_> {
         prompt: None,
         downloads: false,
         open: None,
-        maximized: false,
+        bookmarked: false,
+        frame: Frame::default(),
     }
 }
 
 #[test]
 fn the_bar_shows_its_tabs_in_order_and_their_titles() {
-    let mut chrome = Chrome::new().unwrap();
+    let mut chrome = Chrome::new(Language::English).unwrap();
     let tabs = three_tabs();
     chrome.show(&at_rest(&tabs)).unwrap();
     let outline = chrome.outline().join("\n");
@@ -45,7 +46,7 @@ fn the_bar_shows_its_tabs_in_order_and_their_titles() {
 
 #[test]
 fn a_click_finds_the_control_under_it() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let tabs = three_tabs();
     chrome.show(&at_rest(&tabs)).unwrap();
     drawn(&mut chrome, &mut fonts, 1200);
@@ -65,7 +66,7 @@ fn a_click_finds_the_control_under_it() {
 
 #[test]
 fn reload_is_stop_while_the_page_loads_and_a_zoom_shows() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let mut tabs = Tabs::new("https://bek.uz/");
     let tab = tabs.get_mut(TabId(1)).unwrap();
     (tab.loading, tab.progress, tab.zoom) = (true, 40, 125);
@@ -77,7 +78,7 @@ fn reload_is_stop_while_the_page_loads_and_a_zoom_shows() {
 
 #[test]
 fn the_window_buttons_go_where_the_layout_says() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     chrome.show_window_buttons(&WindowButtons::parse("close:"));
     drawn(&mut chrome, &mut fonts, 1000);
     let close = chrome.control_at(&mut fonts, (20.0, 20.0));
@@ -87,7 +88,7 @@ fn the_window_buttons_go_where_the_layout_says() {
 
 #[test]
 fn a_click_in_the_field_lands_between_the_nearest_letters() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let tabs = Tabs::new("https://bek.uz/");
     let mut field = Field::default();
     field.set("bek.uz");
@@ -105,7 +106,7 @@ fn a_click_in_the_field_lands_between_the_nearest_letters() {
 
 #[test]
 fn a_long_address_moves_along_to_keep_the_caret_in_view() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let tabs = Tabs::new("https://bek.uz/");
     let mut field = Field::default();
     field.set(&format!("https://bek.uz/{}", "a".repeat(300)));
@@ -122,7 +123,7 @@ fn a_long_address_moves_along_to_keep_the_caret_in_view() {
 
 #[test]
 fn the_find_row_and_a_question_each_add_a_row_below_the_toolbar() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let tabs = Tabs::new("https://meet.bek.uz/");
     let mut field = Field::default();
     field.set("salom");
@@ -146,7 +147,7 @@ fn the_find_row_and_a_question_each_add_a_row_below_the_toolbar() {
 
 #[test]
 fn a_site_icon_takes_the_globes_place() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let mut tabs = Tabs::new("https://bek.uz/");
     let tab = tabs.get_mut(TabId(1)).unwrap();
     tab.icon = Some(crate::tabs::Picture { width: 2, height: 2, rgba: vec![255; 16] });
@@ -159,7 +160,7 @@ fn a_site_icon_takes_the_globes_place() {
 
 #[test]
 fn a_certificate_opened_anyway_shows_a_warning_not_a_lock() {
-    let mut chrome = Chrome::new().unwrap();
+    let mut chrome = Chrome::new(Language::English).unwrap();
     let mut tabs = Tabs::new("https://self-signed.uz/");
     chrome.show(&at_rest(&tabs)).unwrap();
     assert!(chrome.outline().join("\n").contains("\"lock\""));
@@ -171,7 +172,7 @@ fn a_certificate_opened_anyway_shows_a_warning_not_a_lock() {
 
 #[test]
 fn a_bar_drawn_at_twice_its_scale_finds_its_controls_at_the_same_places() {
-    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let (mut chrome, mut fonts) = (Chrome::new(Language::English).unwrap(), Fonts::new());
     let tabs = three_tabs();
     chrome.show(&at_rest(&tabs)).unwrap();
     let mut canvas = Canvas::new(2400, (HEIGHT * 2.0) as u32);

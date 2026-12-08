@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A page with a tracker</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; background: #fafafa; color: #222; }
+  main { max-width: 640px; margin: 64px auto; padding: 0 24px; }
+  h1 { font-size: 32px; margin: 0 0 12px; }
+  .card { padding: 20px 24px; border-radius: 16px; background: #fff;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+</style>
+</head>
+<body>
+<main>
+  <h1>A page with a tracker</h1>
+  <div class="card">
+    <p id="tracker">Asking an ad network…</p>
+    <p id="site">Asking a site that is not one…</p>
+  </div>
+</main>
+<script>
+  // An ad network's script, which blocking keeps from loading; and a
+  // site's page, which it lets through. Needs the internet.
+  function ask(id, address) {
+    fetch(address, { mode: 'no-cors', cache: 'no-store' })
+      .then(() => { document.getElementById(id).textContent = address + ': loaded'; })
+      .catch(() => { document.getElementById(id).textContent = address + ': blocked'; });
+  }
+  ask('tracker', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js');
+  ask('site', 'https://duckduckgo.com/');
+</script>
+</body>
+</html>

@@ -1,10 +1,21 @@
 <div class="start">
   <div class="home" id="home">
     <span class="brand">bek</span>
+    <div class="private-note" id="private-note" hidden>
+      <x-icon class="outlined">lock</x-icon><span>A private window: the sites you visit in it, their cookies and what they store are forgotten when it closes.</span>
+    </div>
     <div class="section">
       <span class="heading">Your apps</span>
       <div class="tiles" id="installed"></div>
       <span class="empty" id="installed-empty">The apps you install show here.</span>
+    </div>
+    <div class="section" id="kept-section" hidden>
+      <span class="heading">Bookmarks</span>
+      <div class="listings" id="kept"></div>
+    </div>
+    <div class="section" id="recent-section" hidden>
+      <span class="heading">Recent sites</span>
+      <div class="listings" id="recent"></div>
     </div>
     <div class="section">
       <span class="heading">Store</span>

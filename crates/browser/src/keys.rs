@@ -19,6 +19,9 @@ pub enum Command {
     Forward,
     Reload,
     NewWindow,
+    NewPrivateWindow,
+    /// The settings opened in a tab.
+    Settings,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -31,6 +34,8 @@ pub enum Command {
     Downloads,
     /// The page's developer tools opened.
     Inspect,
+    /// The page in front kept as a bookmark, or let go.
+    Bookmark,
 }
 
 /// The shortcut `key` with `modifiers` is, if any. These are the keys
@@ -66,6 +71,7 @@ fn page_command(key: Key, modifiers: Modifiers) -> Option<Command> {
     let either = |held: Modifiers| held == Modifiers::CONTROL || held == Modifiers::CONTROL_SHIFT;
     let command = match (key, modifiers) {
         (Key::Character('n'), Modifiers::CONTROL) => Command::NewWindow,
+        (Key::Character('n'), Modifiers::CONTROL_SHIFT) => Command::NewPrivateWindow,
         (Key::Character('=' | '+'), held) if either(held) => Command::ZoomIn,
         (Key::Character('-' | '_'), held) if either(held) => Command::ZoomOut,
         (Key::Character('0'), Modifiers::CONTROL) => Command::ZoomReset,
@@ -76,6 +82,7 @@ fn page_command(key: Key, modifiers: Modifiers) -> Option<Command> {
         }
         (Key::Character('p'), Modifiers::CONTROL) => Command::Print,
         (Key::Character('j'), Modifiers::CONTROL) => Command::Downloads,
+        (Key::Character('d'), Modifiers::CONTROL) => Command::Bookmark,
         (Key::F12, Modifiers::NONE) | (Key::Character('i'), Modifiers::CONTROL_SHIFT) => {
             Command::Inspect
         }

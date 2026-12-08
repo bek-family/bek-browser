@@ -36,7 +36,12 @@ tools, and a menu — the bar's rows and popups drawn by Bek's engine too.
 B3 is done too: an address that is a Bek app's component (a `.wasm` file or
 URL) opens the app in its tab — compiled on a thread of its own, cached,
 run as the phone runs it, in a column as wide as the phone's page — and
-everything is drawn at the screen's density and the tab's zoom. The plan and the sprints are in Uzbek:
+everything is drawn at the screen's density and the tab's zoom. B4 brought
+the store and the start page; B5 the rest of a browser: history and
+suggestions in the address field, bookmarks, sessions restored, private
+windows, trackers blocked, and settings — the search engine, light or dark,
+the language of the browser's own pages (English, Uzbek, Russian), what a
+start opens, and clearing history and sites' data. The plan and the sprints are in Uzbek:
 [`docs/plan.md`](docs/plan.md), [`docs/sprints.md`](docs/sprints.md).
 
 | Sprint | What |
@@ -46,7 +51,7 @@ everything is drawn at the screen's density and the tab's zoom. The plan and the
 | B2 | Web tabs: titles, icons, downloads, permissions, find, zoom, the menu — **done** |
 | B3 | Bek app tabs; HiDPI and zoom — **done** |
 | B4 | The store and the start page — **done** |
-| B5 | History, bookmarks, sessions, settings, private windows, blocking |
+| B5 | History, bookmarks, sessions, settings, private windows, blocking — **done** |
 | B6 | Packages: `.deb`, Flatpak |
 | B7 | Windows |
 
@@ -70,6 +75,18 @@ opened as `bek://<name>`; its own page says what it may do, each a switch.
 A site names its own app with `<link rel="bek-app" href="…wasm">`, and the
 address field offers to open it.
 
+## What the browser keeps
+
+Every window shares one profile, in `~/.local/share/bek-browser`: the sites
+visited (`history.json`), the bookmarks (`bookmarks.json`), the tabs left
+open in each window (`session.json`), cookies (`cookies.sqlite`) and what
+sites store; and the settings, in `~/.config/bek-browser/settings.json`,
+which the settings page (`bek://settings`, in the menu) sets. A private
+window (Ctrl+Shift+N) keeps none of it: its pages have a network session of
+their own, in memory, gone when it closes. Trackers and ads are blocked by
+WebKit's content filter, from the hosts in `crates/browser/src/blocking.rs`,
+unless the settings say otherwise.
+
 ## Building
 
 Rust 1.99.1 (`rust-toolchain.toml`), and GTK 4.20+ and WebKitGTK 6.0
@@ -89,12 +106,15 @@ steps (`target/try/NAME.png`), in the shots' pixels (the bar's top left is
 0 0). With `--serve`, `tests` is served over HTTP for the run and
 `{server}` in `--open` names it (`{server}/pages/b2.html`,
 `{server}/apps/counter.wasm`): downloads, site icons and apps fetched over
-the network are tried there.
+the network are tried there. The browser keeps its data in `target/try`,
+emptied for each run unless `--keep` keeps the last run's; `--private`
+opens a private window.
 
-`bek-browser [address…] [--theme system|light|dark] [--shot out.png]
-[--shots folder]`: a tab for each address — a URI, a file, a host
-(`example.com` opens over HTTPS, `localhost:8000` over HTTP) or words to
-search for. With `--shot`, the window is saved as a PNG once the pages have
+`bek-browser [address…] [--private] [--theme system|light|dark]
+[--shot out.png] [--shots folder]`: a tab for each address — a URI, a file,
+a host (`example.com` opens over HTTPS, `localhost:8000` over HTTP) or
+words to search for; with none, the tabs left open last time (or the start
+page, as the settings say). `--private` opens a private window. With `--shot`, the window is saved as a PNG once the pages have
 loaded, and the browser ends; with `--shots`, into the folder each time
 SIGUSR1 comes. Shots are taken under X: `cargo xtask shot` runs the browser
 under Xvfb on a local test page, so it needs no internet and shows nothing
@@ -104,7 +124,8 @@ on the desktop.
 
 | Path | What |
 |---|---|
-| `crates/browser` | The browser's logic, apart from any window: tabs, the bar, the field, keys, addresses |
+| `crates/browser` | The browser's logic, apart from any window: tabs, the bar, the field, keys, addresses, the store, history, settings |
+| `crates/browser/ui` | Its own pages' markup and CSS; `words/` their Uzbek and Russian |
 | `crates/linux` | The window on Linux: GTK 4, WebKitGTK |
 | `crates/bek-browser` | The program |
 | `xtask` | `check`, `run`, `shot`, `try` |

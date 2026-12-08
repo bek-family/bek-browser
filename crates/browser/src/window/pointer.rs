@@ -128,6 +128,7 @@ impl Window {
             Control::Stop => self.go(Way::Stop),
             Control::ZoomReset => self.command(Command::ZoomReset),
             Control::OpenAsApp => self.open_as_app(),
+            Control::Bookmark => self.command(Command::Bookmark),
             Control::Menu => self.toggle_popup(Kind::Menu),
             Control::Downloads => self.toggle_popup(Kind::Downloads),
             Control::FindPrevious => self.find_again(false),

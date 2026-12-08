@@ -75,6 +75,9 @@ pub enum News {
     AppLink(Option<String>),
     /// How many matches finding in it found.
     Found(u32),
+    /// Its address could not be opened: the browser's page saying why
+    /// shows in its place.
+    Failed,
     /// It asks to use something: question `id`, answered by
     /// [`Effect::Answer`].
     Asks {
@@ -163,17 +166,30 @@ pub enum Effect {
     },
     /// A popup opened below `anchor` (a place on the bar), `size` large;
     /// as its page grows, [`super::Window::popup_size`] says how large.
+    /// One that takes the keyboard (`grabs`, a menu) closes at a click
+    /// outside it; one that does not (the address field's suggestions)
+    /// leaves the keyboard where it is.
     OpenPopup {
         anchor: Rect,
         size: (f32, f32),
+        grabs: bool,
     },
     ClosePopup,
     /// A downloaded file opened with what the desktop opens it with.
     OpenFile(PathBuf),
     /// A downloaded file shown in its folder.
     ShowFile(PathBuf),
-    /// Another browser window opened.
-    NewWindow,
+    /// Another browser window opened; a private one keeps nothing it
+    /// visits, its cookies and its cache gone with it.
+    NewWindow {
+        private: bool,
+    },
+    /// What every window shares changed — the sites visited or kept, the
+    /// store, the settings: each window woken ([`Event::Tick`]) to show
+    /// it, and to look and block by [`Window::settings`](super::Window::settings).
+    Shared,
+    /// Every site's cookies, storage and cache cleared.
+    ClearSiteData,
     /// What a window button does: minimize, maximize or restore, close.
     Window(WindowButton),
     /// The mouse pointer's look over the bar.

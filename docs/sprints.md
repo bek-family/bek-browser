@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B5.**
+**Joriy sprint: B6.**
 
 ## B0 — Poydevor
 
@@ -186,6 +186,40 @@ qarori; brauzer sozlanmagan bo'lsa store "No store yet" deydi.
 | B5-4 | Sozlamalar: qidiruv tizimi, mavzu, til, ma'lumotlarni tozalash |
 | B5-5 | Maxfiy oyna |
 | B5-6 | Reklama va kuzatuvchilarni to'sish (WebKit content filter) |
+
+**Holati (2026-12-08): yopildi.** Barcha oynalar bitta profilni bo'lishadi
+(`Profile`: tarix, xatcho'plar, store, sozlamalar): bir oynada o'zgargan
+narsa (`Effect::Shared`) boshqalarini uyg'otadi va ular sahifalarini qayta
+ko'rsatadi — avval har oyna o'z nusxasini yozib, bir-birinikini o'chirardi.
+Tarix (`history.json`, faqat http/https, ochilmagan sahifa yozilmaydi)
+manzil satrida takliflar (Enter qatori, xatcho'plar, tarix; ↑↓ bilan
+tanlanadi) va boshlang'ich sahifada "Recent sites"; xatcho'plar
+(`bookmarks.json`) — manzil satridagi yulduzcha yoki Ctrl+D. Sessiya
+(`session.json`): har oddiy oynaning varaqlari o'zgarishi bilan yoziladi;
+boshqalari ochiq turganda yopilgan oyna unutiladi, oxirgisi qoladi;
+birinchi oyna manzilsiz ochilsa hammasi tiklanadi. Sozlamalar
+(`bek://settings`, menyuda; `~/.config/bek-browser/settings.json`):
+qidiruv tizimi (DuckDuckGo, Google, Bing, Yandex), ko'rinish (tizimdagidek,
+yorug', qorong'i — `--theme` ustun), til (tizimdagidek, English, Oʻzbekcha,
+Русский: brauzerning o'z sahifalari `ui/words/{uz,ru}.tsv` bo'yicha
+tarjima qilinadi, saytlarga ham shu til so'raladi), ishga tushganda nima
+ochilishi, kuzatuvchilarni to'sish, tarixni va saytlar ma'lumotlarini
+(cookie, storage, kesh) tozalash. Cookie'lar endi diskda saqlanadi
+(`cookies.sqlite`) — WebKit ularni sukut bo'yicha faqat xotirada tutardi.
+Maxfiy oyna (Ctrl+Shift+N, menyu, `--private`): o'z vaqtinchalik
+`NetworkSession`'i, tarixi xotirada, sessiyaga kirmaydi, binafsha chiziq va
+boshlang'ich sahifada izoh. To'sish: `blocking.rs`'dagi xostlar WebKit
+content filter'iga kompilyatsiya qilinadi va har sahifaga qo'yiladi,
+sozlamada o'chirilsa olinadi. Sinov: 97 unit test (har sahifaning har so'zi
+ikki tilda bor; ikki oyna bir profilda; maxfiy oyna; sessiya); `cargo xtask
+try` endi `--private` va `--keep` (oldingi ishga tushirish ma'lumotlari
+bilan) oladi va `tests/pages/{storage,trackers}.html` bilan haqiqiy oynada
+sinaldi: sozlamalar, qorong'i, uz/ru, Yandex qidiruvi, tarix va saytlar
+ma'lumotlarini tozalash, cookie qayta ishga tushgandan keyin, maxfiy oyna
+diskka hech narsa yozmasligi, ikki oynali sessiya tiklanishi, to'sish
+yoqilganda va o'chirilganda.
+
+**Ochiq qolganlar:** yo'q.
 
 ## B6 — Tarqatish
 

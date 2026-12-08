@@ -7,13 +7,14 @@
 use std::rc::{Rc, Weak};
 
 use browser::News;
+use browser::language::Language;
 use browser::tabs::{Picture, TabId};
 use browser::{Effect, Event, error_page};
 use gtk::gdk;
 use webkit::prelude::*;
 
-use crate::questions;
 use crate::shell::Shell;
+use crate::{questions, settings};
 
 /// How many matches finding counts at most.
 const MOST_MATCHES: u32 = 1000;
@@ -23,9 +24,20 @@ const FIND_APP_LINK: &str = "(() => { \
     const link = document.querySelector('link[rel~=\"bek-app\"][href]'); \
     window.webkit.messageHandlers.bekApp.postMessage(link ? link.href : ''); })();";
 
-/// A page made for `tab`, put in the stack, and sent to `uri`.
+/// The language the window's pages of its own speak.
+pub fn language(shell: &Weak<Shell>) -> Language {
+    let shell = shell.upgrade();
+    let core = shell.as_ref().and_then(|shell| shell.core.try_borrow().ok());
+    core.map(|core| core.language()).unwrap_or_default()
+}
+
+/// A page made for `tab` — of the window's own session, a private
+/// window's — put in the stack, and sent to `uri`.
 pub fn open(shell: &Rc<Shell>, tab: TabId, uri: &str) {
-    let page = webkit::WebView::new();
+    let page = match &shell.session {
+        Some(session) => webkit::WebView::builder().network_session(session).build(),
+        None => webkit::WebView::new(),
+    };
     show(shell, tab, &page);
     page.load_uri(uri);
 }
@@ -47,6 +59,7 @@ fn show(shell: &Rc<Shell>, tab: TabId, page: &webkit::WebView) {
     behave(&told, tab, page);
     app_link(&told, tab, page);
     questions::listen(&told, tab, page);
+    settings::protect(page);
     shell.stack.add_child(page);
     shell.pages.borrow_mut().insert(tab, page.clone());
     if let Some(shot) = &shell.shot {
@@ -130,13 +143,16 @@ fn behave(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
     });
     let told = shell.clone();
     page.connect_close(move |_| tell(&told, tab, News::CloseRequested));
-    page.connect_load_failed(|page, _, uri, error| {
+    let told = shell.clone();
+    page.connect_load_failed(move |page, _, uri, error| {
         let interrupted = error.matches(webkit::NetworkError::Cancelled)
             || error.matches(webkit::PolicyError::FrameLoadInterruptedByPolicyChange);
         if interrupted {
             return false;
         }
-        page.load_alternate_html(&error_page::failed(uri, error.message()), uri, None);
+        tell(&told, tab, News::Failed);
+        let failed = error_page::failed(uri, error.message(), language(&told));
+        page.load_alternate_html(&failed, uri, None);
         true
     });
 }

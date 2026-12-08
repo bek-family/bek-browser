@@ -1,0 +1,95 @@
+# The browser's own words in Uzbek: the English as its pages say it, a tab,
+# the Uzbek. What is not here is shown as it is.
+Opening the app	Ilova ochilmoqda
+This app could not be opened	Bu ilovani ochib boʻlmadi
+{name} is not installed	{name} oʻrnatilmagan
+New tab	Yangi varaq
+Back	Orqaga
+Forward	Oldinga
+Reload	Qayta yuklash
+Search or type an address	Qidiring yoki manzil yozing
+Bookmark	Xatchoʻp
+Open as app	Ilova sifatida ochish
+Downloads	Yuklanmalar
+Menu	Menyu
+Find in page	Sahifadan topish
+Previous match	Oldingi moslik
+Next match	Keyingi moslik
+Close	Yopish
+{count} matches	{count} ta moslik
+1 match	1 ta moslik
+No matches	Moslik yoʻq
+{host} wants to use your camera	{host} kamerangizdan foydalanmoqchi
+{host} wants to use your microphone	{host} mikrofoningizdan foydalanmoqchi
+{host} wants to use your camera and microphone	{host} kamera va mikrofoningizdan foydalanmoqchi
+{host} wants to share your screen	{host} ekraningizni koʻrmoqchi
+{host} wants to know your location	{host} qayerdaligingizni bilmoqchi
+{host} wants to show notifications	{host} bildirishnomalar koʻrsatmoqchi
+{host} asks for a permission	{host} ruxsat soʻramoqda
+Allow	Ruxsat berish
+Block	Taqiqlash
+{host}'s certificate is not trusted: it may not be the site it says	{host} sertifikatiga ishonib boʻlmaydi: bu oʻzi aytgan sayt boʻlmasligi mumkin
+Open anyway	Baribir ochish
+Go back	Ortga qaytish
+Minimize	Yigʻish
+Maximize	Yoyish
+Show in folder	Jildda koʻrsatish
+Nothing downloaded yet	Hali hech narsa yuklanmagan
+Done	Tayyor
+Failed	Yuklanmadi
+This page could not be opened	Bu sahifani ochib boʻlmadi
+This site may not be the one it says	Bu sayt oʻzi aytgan sayt boʻlmasligi mumkin
+Its certificate is not trusted, so what you send it could be read or changed on the way.	Uning sertifikatiga ishonib boʻlmaydi: yuborganlaringiz yoʻlda oʻqilishi yoki oʻzgartirilishi mumkin.
+New window	Yangi oyna
+New private window	Yangi maxfiy oyna
+Zoom	Masshtab
+Smaller	Kichikroq
+Larger	Kattaroq
+Print	Chop etish
+Settings	Sozlamalar
+Developer tools	Dasturchi vositalari
+Search with	Qidiruv tizimi
+Look	Koʻrinish
+As the desktop	Tizimdagidek
+Light	Yorugʻ
+Dark	Qorongʻi
+Language	Til
+When it starts	Ishga tushganda
+Open the tabs left open	Ochiq qolgan varaqlarni ochish
+Open the start page	Boshlangʻich sahifani ochish
+Privacy	Maxfiylik
+Block trackers and ads	Kuzatuvchilar va reklamani toʻsish
+Clear history	Tarixni tozalash
+Clear cookies and site data	Cookie va sayt maʼlumotlarini tozalash
+About	Dastur haqida
+Cleared	Tozalandi
+Your apps	Ilovalaringiz
+The apps you install show here.	Oʻrnatgan ilovalaringiz shu yerda chiqadi.
+Bookmarks	Xatchoʻplar
+Recent sites	Soʻnggi saytlar
+Store	Doʻkon
+What it may do	Ruxsatlari
+It only draws its page.	U faqat oʻz sahifasini chizadi.
+Install	Oʻrnatish
+Open	Ochish
+Update	Yangilash
+Installing…	Oʻrnatilmoqda…
+Try again	Qayta urinish
+No store yet: name a repository in ~/.config/bek-browser/repository.	Doʻkon hali yoʻq: repozitoriyni ~/.config/bek-browser/repository faylida koʻrsating.
+Opening the store…	Doʻkon ochilmoqda…
+The store could not be read: {why}	Doʻkonni oʻqib boʻlmadi: {why}
+The store has no apps yet.	Doʻkonda hali ilova yoʻq.
+Version {version} · {publisher}	Versiya {version} · {publisher}
+Remove	Oʻchirish
+Remove it and what it kept	Uni saqlaganlari bilan oʻchirish
+Keep what it saves	Maʼlumot saqlash
+Reach the sites it names	Koʻrsatilgan saytlarga ulanish
+Read and write your files	Fayllaringizni oʻqish va yozish
+Show notifications	Bildirishnomalar koʻrsatish
+Use the camera	Kameradan foydalanish
+Play sound	Ovoz chiqarish
+Know where you are	Qayerdaligingizni bilish
+Read your contacts	Kontaktlaringizni oʻqish
+Close tab	Varaqni yopish
+About the app	Ilova haqida
+A private window: the sites you visit in it, their cookies and what they store are forgotten when it closes.	Maxfiy oyna: unda ochgan saytlaringiz, ularning cookie va saqlagan maʼlumotlari oyna yopilganda unutiladi.

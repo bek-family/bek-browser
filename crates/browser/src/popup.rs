@@ -9,11 +9,15 @@ use render::{Canvas, Fonts};
 use crate::downloads::{Download, State};
 use crate::input::Cursor;
 use crate::keys::Command;
+use crate::language::Language;
+use crate::suggest::{Source, Suggestion};
 use crate::view::{Error, View};
 
 const MENU: &str = include_str!("../ui/menu.html");
 const DOWNLOADS: &str = include_str!("../ui/downloads.html");
 const DOWNLOAD: &str = include_str!("../ui/download.html");
+const SUGGESTIONS: &str = include_str!("../ui/suggestions.html");
+const SUGGESTION: &str = include_str!("../ui/suggestion.html");
 const STYLE: &str = include_str!("../ui/popup.css");
 
 /// How wide a popup is: `ui/popup.css`'s `.popup`.
@@ -28,6 +32,8 @@ const SHOWN_DOWNLOADS: usize = 8;
 pub enum Kind {
     Menu,
     Downloads,
+    /// What the address field could go to, below it.
+    Suggestions,
 }
 
 /// What a place on a popup does when clicked.
@@ -38,6 +44,8 @@ pub enum Item {
     Open(u64),
     /// A download's file shown in its folder.
     Show(u64),
+    /// The address field's suggestion at this place, gone to.
+    Suggestion(usize),
 }
 
 /// A popup's page.
@@ -48,6 +56,8 @@ pub struct Popup {
     zoom: Option<NodeId>,
     list: Option<(NodeId, NodeId)>,
     rows: Vec<(u64, NodeId)>,
+    /// How wide it is: a menu's width, or the address field's.
+    width: f32,
 }
 
 impl Popup {
@@ -56,14 +66,19 @@ impl Popup {
     /// # Errors
     ///
     /// When its markup or stylesheet is wrong: a fault of the build.
-    pub fn new(kind: Kind) -> Result<Self, Error> {
-        let markup = if kind == Kind::Menu { MENU } else { DOWNLOADS };
-        let view = View::new(markup, STYLE)?;
+    pub fn new(kind: Kind, language: Language) -> Result<Self, Error> {
+        let markup = match kind {
+            Kind::Menu => MENU,
+            Kind::Downloads => DOWNLOADS,
+            Kind::Suggestions => SUGGESTIONS,
+        };
+        let view = View::new(markup, STYLE, language)?;
         let (zoom, list) = match kind {
             Kind::Menu => (Some(view.find("zoom-level")?), None),
             Kind::Downloads => (None, Some((view.find("list")?, view.find("empty")?))),
+            Kind::Suggestions => (None, Some((view.find("list")?, view.find("suggestions")?))),
         };
-        Ok(Self { kind, view, zoom, list, rows: Vec::new() })
+        Ok(Self { kind, view, zoom, list, rows: Vec::new(), width: WIDTH })
     }
 
     /// The menu's zoom shown at `percent`.
@@ -99,15 +114,65 @@ impl Popup {
         Ok(())
     }
 
+    /// The popup again, in `language`, as wide.
+    ///
+    /// # Errors
+    ///
+    /// As [`Popup::new`].
+    pub fn translated(&self, language: Language) -> Result<Self, Error> {
+        let mut popup = Self::new(self.kind, language)?;
+        if self.width != WIDTH {
+            popup.set_width(self.width)?;
+        }
+        Ok(popup)
+    }
+
+    /// The popup made `width` wide: the address field's, for its
+    /// suggestions.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: a style's change.
+    pub fn set_width(&mut self, width: f32) -> Result<(), Error> {
+        self.width = width.max(1.0).round();
+        let root = self.view.find_in(page::dom::ROOT, ".popup")?;
+        self.view.document.set_style(root, "width", &format!("{}px", self.width))?;
+        Ok(())
+    }
+
+    /// The suggestions shown, `selected` marked.
+    ///
+    /// # Errors
+    ///
+    /// When a title is too long for a document to hold.
+    pub fn show_suggestions(
+        &mut self,
+        found: &[Suggestion],
+        selected: Option<usize>,
+    ) -> Result<(), Error> {
+        let Some((list, _)) = self.list else {
+            return Ok(());
+        };
+        for (_, node) in self.rows.drain(..) {
+            self.view.document.release(node);
+        }
+        for (place, suggestion) in found.iter().enumerate() {
+            let row = self.suggestion_row(suggestion, place, selected == Some(place))?;
+            self.view.document.append_child(list, row)?;
+            self.rows.push((place as u64, row));
+        }
+        Ok(())
+    }
+
     /// How large the popup is drawn: its width, and the height its page
     /// lays out to.
     pub fn size(&mut self, fonts: &mut Fonts, dark: bool) -> (f32, f32) {
-        let mut scratch = Canvas::new(WIDTH as u32, MOST_HEIGHT);
+        let mut scratch = Canvas::new(self.width as u32, MOST_HEIGHT);
         self.view.draw(&mut scratch, fonts, dark, 1.0);
         let root = self.view.document.query_all(page::dom::ROOT, ".popup").first().copied();
         let height =
             root.and_then(|root| self.view.on_screen(root)).map_or(0.0, |rect| rect.height);
-        (WIDTH, height.ceil().max(1.0))
+        (self.width, height.ceil().max(1.0))
     }
 
     pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool, scale: f32) {
@@ -122,12 +187,15 @@ impl Popup {
         let command = match name.as_str() {
             "new-tab" => Command::NewTab,
             "new-window" => Command::NewWindow,
+            "new-private-window" => Command::NewPrivateWindow,
+            "settings" => Command::Settings,
             "zoom-in" => Command::ZoomIn,
             "zoom-out" => Command::ZoomOut,
             "find" => Command::Find,
             "print" => Command::Print,
             "downloads" => Command::Downloads,
             "inspect" => Command::Inspect,
+            "suggestion" => return download().map(|place| Item::Suggestion(place as usize)),
             "open-download" => return download().map(Item::Open),
             "show-download" => return download().map(Item::Show),
             _ => return None,
@@ -164,13 +232,46 @@ impl Popup {
         document.toggle_class(row, "download", true)?;
         document.toggle_class(row, class, true)?;
         document.set_attribute(row, "data-control", "open-download")?;
-        document.set_markup(row, DOWNLOAD)?.map_err(Error::Markup)?;
+        self.view.set_markup(row, DOWNLOAD)?;
         let name = self.view.find_in(row, ".name")?;
         self.view.write(name, &download.name)?;
         let shown = self.view.find_in(row, ".status")?;
         self.view.write(shown, &status)?;
         let done = self.view.find_in(row, ".bar .done")?;
         self.view.document.set_style(done, "width", &format!("{percent}%"))?;
+        Ok(row)
+    }
+
+    /// A suggestion's row: where it comes from, what it is called, where
+    /// it goes.
+    fn suggestion_row(
+        &mut self,
+        found: &Suggestion,
+        place: usize,
+        selected: bool,
+    ) -> Result<NodeId, Error> {
+        let icon = match found.source {
+            Source::Search => "search",
+            Source::Typed => "public",
+            Source::Bookmark => "bookmark",
+            Source::History => "history",
+        };
+        let document = &mut self.view.document;
+        let row = document.create_element("div")?;
+        document.toggle_class(row, "suggestion", true)?;
+        document.toggle_class(row, "selected", selected)?;
+        document.set_attribute(row, "data-control", "suggestion")?;
+        document.set_attribute(row, "data-place", &place.to_string())?;
+        self.view.set_markup(row, SUGGESTION)?;
+        let (kind, title, uri) = (
+            self.view.find_in(row, ".kind")?,
+            self.view.find_in(row, ".title")?,
+            self.view.find_in(row, ".uri")?,
+        );
+        self.view.write(kind, icon)?;
+        self.view.write(title, &found.title)?;
+        let shown = if found.source == Source::Search { "" } else { found.uri.as_str() };
+        self.view.write(uri, shown)?;
         Ok(row)
     }
 
@@ -199,7 +300,8 @@ mod tests {
 
     #[test]
     fn the_menu_lays_out_to_its_items_and_finds_them() {
-        let (mut menu, mut fonts) = (Popup::new(Kind::Menu).unwrap(), Fonts::new());
+        let (mut menu, mut fonts) =
+            (Popup::new(Kind::Menu, Language::English).unwrap(), Fonts::new());
         let (width, height) = menu.size(&mut fonts, false);
         assert!(width > 0.0 && height > 250.0 && height < 500.0, "{height}");
         let mut canvas = Canvas::new(width as u32, height as u32);
@@ -213,7 +315,8 @@ mod tests {
 
     #[test]
     fn the_list_shows_each_download_and_finds_its_folder_button() {
-        let (mut list, mut fonts) = (Popup::new(Kind::Downloads).unwrap(), Fonts::new());
+        let (mut list, mut fonts) =
+            (Popup::new(Kind::Downloads, Language::English).unwrap(), Fonts::new());
         list.show_downloads(&[download(2, State::Going(40)), download(1, State::Done)]).unwrap();
         let outline = list.outline().join("\n");
         assert!(

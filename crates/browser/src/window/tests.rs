@@ -1,6 +1,9 @@
 use super::*;
 use crate::chrome::HEIGHT;
 use crate::input::{Button, Cursor, Key, Modifiers, Pointer};
+use crate::keys::Command;
+use crate::settings::Search;
+use crate::settings_page::Change;
 use crate::window_buttons::WindowButton;
 
 /// No file exists: what is typed is a site or a search.
@@ -10,6 +13,8 @@ fn no_files(_: &Path) -> bool {
 
 fn window(address: Option<&str>) -> Window {
     let addresses: Vec<String> = address.into_iter().map(str::to_owned).collect();
+    // Its profile is kept nowhere: a test neither reads nor writes the
+    // person's.
     let mut window = Window::with_files(&addresses, no_files).unwrap();
     window.start();
     drawn(&mut window);
@@ -98,7 +103,11 @@ fn what_is_typed_is_loaded_on_enter_and_the_page_gets_the_keyboard() {
     let uri = "https://bek.uz".to_owned();
     assert_eq!(
         key(&mut window, Key::Enter),
-        [Effect::Load { tab: TabId(1), uri: uri.clone() }, Effect::FocusPage(TabId(1))]
+        [
+            Effect::Load { tab: TabId(1), uri: uri.clone() },
+            Effect::ClosePopup,
+            Effect::FocusPage(TabId(1))
+        ]
     );
     assert_eq!(window.tabs().current().address, uri);
     assert!(window.editing().is_none());
@@ -109,7 +118,7 @@ fn escape_gives_up_what_was_typed() {
     let mut window = window(Some("https://example.com/"));
     shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
     window.handle(Event::Text("typed".into()));
-    assert_eq!(key(&mut window, Key::Escape), [Effect::FocusPage(TabId(1))]);
+    assert_eq!(key(&mut window, Key::Escape), [Effect::ClosePopup, Effect::FocusPage(TabId(1))]);
     assert!(window.outline().join("\n").contains("https://example.com/"));
 }
 
@@ -298,7 +307,7 @@ fn the_menu_opens_below_its_button_and_its_items_act() {
     let opened = click(&mut window, (1175.0, 62.0));
     assert!(matches!(opened[..], [Effect::OpenPopup { size: (300.0, _), .. }]), "{opened:?}");
     let release = Pointer::Release { button: Button::Primary };
-    let find = window.handle(Event::PopupPointer { action: release, at: (100.0, 145.0) });
+    let find = window.handle(Event::PopupPointer { action: release, at: (100.0, 181.0) });
     assert_eq!(find.effects[..2], [Effect::ClosePopup, Effect::FocusBar], "{find:?}");
     assert!(window.finding().is_some());
 }
@@ -391,4 +400,139 @@ fn a_sites_own_app_is_offered_and_opened_in_its_tab() {
     let page = News::AppLink(Some("https://bek.uz/page.html".into()));
     window.handle(Event::Page { tab: TabId(1), news: page });
     assert_eq!(window.tabs().current().app_link, None, "only an app is offered");
+}
+
+#[test]
+fn what_is_typed_is_suggested_from_what_was_visited_and_chosen_with_the_arrows() {
+    let mut window = window(Some("https://example.com/"));
+    window.profile_mut().history.visited("https://bek.uz/apps", 1);
+    shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
+    let typed = window.handle(Event::Text("bek".into())).effects;
+    assert!(matches!(typed[..], [Effect::OpenPopup { grabs: false, .. }]), "{typed:?}");
+    assert!(window.popup_outline().join("\n").contains("https://bek.uz/apps"));
+    key(&mut window, Key::Down);
+    key(&mut window, Key::Down);
+    let went = key(&mut window, Key::Enter);
+    assert_eq!(went[0], Effect::Load { tab: TabId(1), uri: "https://bek.uz/apps".into() });
+}
+
+#[test]
+fn a_page_that_could_not_be_opened_is_not_remembered_until_it_is_loaded_again() {
+    let mut window = window(Some("https://example.com/"));
+    let tab = TabId(1);
+    for news in [News::Loading(true), News::Failed, News::Loading(false), News::Loading(true)] {
+        window.handle(Event::Page { tab, news });
+    }
+    for news in [News::Title("This page could not be opened".into()), News::Loading(false)] {
+        window.handle(Event::Page { tab, news });
+    }
+    assert_eq!(window.profile().history.recent(1), Vec::<&crate::history::Visit>::new());
+    let reloaded = shortcut(&mut window, Key::F5, Modifiers::NONE).effects;
+    assert_eq!(reloaded, [Effect::Go { tab, way: Way::Reload }]);
+    for news in [News::Loading(true), News::Title("Example".into()), News::Loading(false)] {
+        window.handle(Event::Page { tab, news });
+    }
+    assert_eq!(window.profile().history.recent(1)[0].title, "Example");
+}
+
+#[test]
+fn a_page_that_has_loaded_is_remembered_with_its_title() {
+    let mut window = window(Some("https://example.com/"));
+    for news in [News::Loading(true), News::Title("Example".into()), News::Loading(false)] {
+        window.handle(Event::Page { tab: TabId(1), news });
+    }
+    let profile = window.profile();
+    let recent = profile.history.recent(1);
+    assert_eq!(
+        (recent[0].uri.as_str(), recent[0].title.as_str()),
+        ("https://example.com/", "Example")
+    );
+}
+
+/// Two windows of one profile, as the browser's are.
+fn two_windows() -> (Window, Window) {
+    windows_of(Profile::in_memory())
+}
+
+fn windows_of(profile: Profile) -> (Window, Window) {
+    let profile: Shared = Rc::new(RefCell::new(profile));
+    let mut one = Window::of(&[], no_files, Rc::clone(&profile)).unwrap();
+    let mut other = Window::of(&["https://example.com/".into()], no_files, profile).unwrap();
+    one.start();
+    other.start();
+    (one, other)
+}
+
+#[test]
+fn the_settings_open_in_one_tab_and_every_window_searches_and_speaks_as_they_say() {
+    let (mut one, mut other) = two_windows();
+    let opened = one.command(Command::Settings);
+    let tab = one.tabs().current().id;
+    assert_eq!(opened[..3], [Effect::OpenApp(tab), Effect::Show(tab), Effect::FocusPage(tab)]);
+    assert_eq!(one.tabs().current().address, address::SETTINGS);
+    let opened = one.command(Command::Settings);
+    assert_eq!(one.tabs().all().len(), 2, "the tab that shows them comes to the front: {opened:?}");
+    one.change(Change::Search(Search::Yandex));
+    one.change(Change::Language(Some("uz".into())));
+    other.handle(Event::Tick);
+    one.handle(Event::Tick);
+    assert_eq!((one.language(), other.language()), (Language::Uzbek, Language::Uzbek));
+    assert_eq!(one.tabs().current().title, "Sozlamalar");
+    assert!(one.outline().join("\n").contains("Yangi varaq"), "{:?}", one.outline());
+    shortcut(&mut other, Key::Character('l'), Modifiers::CONTROL);
+    other.handle(Event::Text("rust".into()));
+    let went = key(&mut other, Key::Enter);
+    assert!(
+        went.contains(&Effect::Load {
+            tab: TabId(1),
+            uri: format!("{}rust", Search::Yandex.prefix())
+        }),
+        "{went:?}"
+    );
+}
+
+#[test]
+fn a_bookmark_kept_in_one_window_is_starred_in_the_other_which_is_woken() {
+    let (mut one, mut other) = two_windows();
+    let shared = shortcut(&mut other, Key::Character('d'), Modifiers::CONTROL).effects;
+    assert!(shared.contains(&Effect::Shared), "{shared:?}");
+    assert!(one.profile().bookmarks.has("https://example.com/"));
+    one.load_in(TabId(1), "https://example.com/");
+    let quiet = one.handle(Event::Tick).effects;
+    assert!(!quiet.contains(&Effect::Shared), "nothing changed: {quiet:?}");
+}
+
+#[test]
+fn a_private_window_keeps_what_it_visits_to_itself_and_opens_with_ctrl_shift_n() {
+    let mut window = window(Some("https://example.com/"));
+    window.own_history = Some(History::in_memory());
+    for news in [News::Loading(true), News::Loading(false)] {
+        window.handle(Event::Page { tab: TabId(1), news });
+    }
+    assert_eq!(window.profile().history.recent(1), Vec::<&crate::history::Visit>::new());
+    assert_eq!(window.own_history.as_ref().unwrap().recent(1).len(), 1);
+    let opened = shortcut(&mut window, Key::Character('n'), Modifiers::CONTROL_SHIFT).effects;
+    assert_eq!(opened, [Effect::NewWindow { private: true }]);
+}
+
+#[test]
+fn a_window_closed_while_another_stays_forgets_its_tabs_and_the_last_keeps_them() {
+    let file = std::env::temp_dir().join(format!("bek-sessions-{}.json", std::process::id()));
+    let (mut one, mut other) = windows_of(Profile::keeping_sessions_in(file.clone()));
+    let key = one.profile_mut().window_opened();
+    one.session = Some(key);
+    let key = other.profile_mut().window_opened();
+    other.session = Some(key);
+    one.handle(Event::Tick);
+    other.handle(Event::Tick);
+    assert_eq!(Session::read_all(&file).len(), 2);
+    drop(other);
+    assert_eq!(one.profile().sessions().len(), 1);
+    drop(one);
+    let kept = Session::read_all(&file);
+    assert_eq!(
+        kept.iter().map(|session| &session.tabs[..]).collect::<Vec<_>>(),
+        [[address::START]]
+    );
+    let _ = std::fs::remove_file(file);
 }

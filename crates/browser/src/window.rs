@@ -11,27 +11,38 @@ mod keyboard;
 mod pages;
 mod pointer;
 mod popups;
+mod settings;
 mod start;
+mod suggestions;
 
+use std::cell::{Ref, RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use render::{Canvas, Fonts, Rect};
 
 pub use self::events::{Effect, Event, News, Outcome, Way};
 use crate::address::{self, BLANK};
-use crate::apps::{AppTab, Waker};
-use crate::chrome::{Chrome, Error, Finding, Shown};
+use crate::apps::{AppTab, Scratch, Waker};
+use crate::chrome::{Chrome, Error, Finding, Frame, Shown};
 use crate::downloads::Downloads;
 use crate::field::Field;
 use crate::field_view;
+use crate::history::History;
 use crate::input::{Cursor, Pointer};
+use crate::language::Language;
 use crate::popup::Popup;
+use crate::profile::{Profile, Shared};
 use crate::prompts::Prompts;
+use crate::session::Session;
+use crate::settings::{OnStart, Settings};
+use crate::settings_page::SettingsPage;
 use crate::start::StartPage;
-use crate::store::Store;
+use crate::suggest::Suggestion;
 use crate::tabs::{TabId, Tabs};
+use crate::window_buttons::WindowButtons;
 
 /// What the keyboard is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,17 +97,39 @@ pub struct Window {
     composing: String,
     prompts: Prompts,
     downloads: Downloads,
+    /// What every window shares: the sites visited and kept, the store,
+    /// the settings; and which of its changes this one shows.
+    profile: Shared,
+    seen: u64,
+    /// A private window's own history, and its apps' data, gone with it.
+    own_history: Option<History>,
+    scratch: Option<Scratch>,
+    /// The language its pages speak.
+    language: Language,
+    /// What the address field could go to now, and which is chosen.
+    suggestions: Vec<Suggestion>,
+    selected: Option<usize>,
     popup: Option<Popup>,
     /// The tabs that show apps, and the apps.
     apps: HashMap<TabId, AppTab>,
-    /// The tabs that show the start page, the page, and the store it shows.
+    /// The tabs that show the start page, and the page.
     starts: HashSet<TabId>,
     start_page: StartPage,
-    store: Store,
+    /// The tabs that show the settings, and the page.
+    settings_tabs: HashSet<TabId>,
+    settings_page: SettingsPage,
+    /// Whether it is a private window — nothing it visits is kept — and
+    /// whether it is maximized.
+    frame: Frame,
+    /// The key its tabs are kept by for the next start; none for a private
+    /// window's, or a test's.
+    session: Option<u64>,
+    /// The other windows of the last session, for the platform to open.
+    restoring: Vec<Session>,
     waker: Waker,
     press: Option<Press>,
     cursor: Cursor,
-    maximized: bool,
+    buttons: WindowButtons,
     redraws: Redraws,
     exists: fn(&Path) -> bool,
 }
@@ -108,26 +141,68 @@ impl Window {
     /// # Errors
     ///
     /// When the bar cannot be built from its own files.
-    pub fn new(addresses: &[String]) -> Result<Self, Error> {
-        Self::with_files(addresses, Path::exists)
+    ///
+    /// The first window opened with no address, when the settings say so,
+    /// opens the tabs left open last time instead; the other windows that
+    /// were are [`Window::take_restoring`]'s. A private window keeps nothing
+    /// it visits.
+    pub fn new(addresses: &[String], private: bool) -> Result<Self, Error> {
+        let profile = Profile::shared();
+        let first = Rc::strong_count(&profile) == 1;
+        let restores = first
+            && addresses.is_empty()
+            && !private
+            && profile.borrow().settings.on_start == OnStart::Last;
+        let mut sessions = if restores { profile.borrow().last_sessions() } else { Vec::new() };
+        let session = (!sessions.is_empty()).then(|| sessions.remove(0));
+        let addresses =
+            session.as_ref().map_or_else(|| addresses.to_vec(), |kept| kept.tabs.clone());
+        let mut window = Self::of(&addresses, Path::exists, profile)?;
+        window.frame.private = private;
+        if private {
+            window.own_history = Some(History::in_memory());
+            window.scratch = Some(Scratch::new());
+            window.start_page.set_private(true)?;
+        } else {
+            window.session = Some(window.profile.borrow_mut().window_opened());
+        }
+        window.tabs.select_place(session.map_or(0, |kept| kept.front));
+        window.restoring = sessions;
+        window.refresh();
+        Ok(window)
     }
 
-    /// As [`Window::new`], `exists` saying which files there are.
+    /// A window of the last session's, as [`Window::take_restoring`] gave
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// When the bar cannot be built from its own files.
+    pub fn restored(session: &Session) -> Result<Self, Error> {
+        let mut window = Self::of(&session.tabs, Path::exists, Profile::shared())?;
+        window.session = Some(window.profile.borrow_mut().window_opened());
+        window.tabs.select_place(session.front);
+        window.refresh();
+        Ok(window)
+    }
+
+    /// A window of a tab for each address, as [`Window::new`] makes it but
+    /// of a profile of its own, kept nowhere, `exists` saying which files
+    /// there are: what a test makes.
     ///
     /// # Errors
     ///
     /// When the bar cannot be built from its own files.
     pub fn with_files(addresses: &[String], exists: fn(&Path) -> bool) -> Result<Self, Error> {
-        let uris: Vec<String> =
-            addresses.iter().filter_map(|text| address::resolve(text, exists)).collect();
-        let mut tabs = Tabs::new(uris.first().map_or(address::START, String::as_str));
-        for uri in uris.iter().skip(1) {
-            tabs.open(uri);
-        }
-        tabs.select_place(0);
+        Self::of(addresses, exists, Rc::new(RefCell::new(Profile::in_memory())))
+    }
+
+    fn of(addresses: &[String], exists: fn(&Path) -> bool, profile: Shared) -> Result<Self, Error> {
+        let language = profile.borrow().settings.speaks();
+        let tabs = tabs_of(addresses, exists, profile.borrow().settings.search.prefix());
         let mut window = Self {
             tabs,
-            chrome: Chrome::new()?,
+            chrome: Chrome::new(language)?,
             fonts: Fonts::new(),
             app_fonts: Fonts::new(),
             focus: Focus::Page,
@@ -136,15 +211,26 @@ impl Window {
             composing: String::new(),
             prompts: Prompts::default(),
             downloads: Downloads::default(),
+            profile,
+            seen: 0,
+            own_history: None,
+            scratch: None,
+            language,
+            suggestions: Vec::new(),
+            selected: None,
             popup: None,
             apps: HashMap::new(),
             starts: HashSet::new(),
-            start_page: StartPage::new()?,
-            store: Store::of_desktop(Arc::new(|| {})),
+            start_page: StartPage::new(language)?,
+            settings_tabs: HashSet::new(),
+            settings_page: SettingsPage::new(language)?,
+            frame: Frame::default(),
+            session: None,
+            restoring: Vec::new(),
             waker: Arc::new(|| {}),
             press: None,
             cursor: Cursor::Default,
-            maximized: false,
+            buttons: WindowButtons::default(),
             redraws: Redraws { bar: true, popup: false, start: true },
             exists,
         };
@@ -179,11 +265,109 @@ impl Window {
             Event::Pointer { action: Pointer::Move, .. }
                 | Event::PopupPointer { action: Pointer::Move, .. }
         );
-        let outcome = self.dispatch(event);
+        let serial = self.profile.borrow().serial();
+        let mut outcome = self.dispatch(event);
+        self.loading_again(&outcome.effects);
+        if self.profile.borrow().serial() != serial {
+            outcome.effects.push(Effect::Shared);
+        }
         if !moving {
             self.refresh();
         }
         outcome
+    }
+
+    /// The other windows of the last session, which the platform opens
+    /// with [`Window::restored`] once this one is.
+    pub fn take_restoring(&mut self) -> Vec<Session> {
+        std::mem::take(&mut self.restoring)
+    }
+
+    /// The tabs the platform is told to load, or to go back, forward or
+    /// load again: what they show is no longer a failure.
+    fn loading_again(&mut self, effects: &[Effect]) {
+        for effect in effects {
+            let tab = match effect {
+                Effect::Load { tab, .. }
+                | Effect::Go { tab, way: Way::Back | Way::Forward | Way::Reload } => *tab,
+                _ => continue,
+            };
+            if let Some(tab) = self.tabs.get_mut(tab) {
+                tab.failed = false;
+            }
+        }
+    }
+
+    /// The settings every window shares, as they are now: what the
+    /// platform's window looks and blocks by.
+    #[must_use]
+    pub fn settings(&self) -> Settings {
+        self.profile.borrow().settings.clone()
+    }
+
+    /// The language the window's pages speak.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
+    /// What every window shares, to read.
+    fn profile(&self) -> Ref<'_, Profile> {
+        self.profile.borrow()
+    }
+
+    /// What every window shares, to change: [`Profile::changed`] says it
+    /// did.
+    fn profile_mut(&self) -> RefMut<'_, Profile> {
+        self.profile.borrow_mut()
+    }
+
+    /// Where words typed in the address field are searched for.
+    fn search(&self) -> &'static str {
+        self.profile().settings.search.prefix()
+    }
+
+    /// The window's pages made to show what every window shares, when it
+    /// changed since they last did.
+    fn follow_profile(&mut self) {
+        let serial = self.profile().serial();
+        if serial == self.seen {
+            return;
+        }
+        self.seen = serial;
+        self.translate();
+        self.show_start();
+        self.show_settings();
+    }
+
+    /// The window's pages in the language the settings say, when it is
+    /// not the one they speak: each made again in it.
+    fn translate(&mut self) {
+        let language = self.profile().settings.speaks();
+        if language == self.language {
+            return;
+        }
+        self.language = language;
+        let made = Chrome::new(language).and_then(|mut chrome| {
+            chrome.show_window_buttons(&self.buttons);
+            self.start_page.translate(language)?;
+            self.start_page.set_private(self.frame.private)?;
+            self.settings_page.translate(language)?;
+            Ok(chrome)
+        });
+        match made {
+            Ok(chrome) => self.chrome = chrome,
+            Err(error) => eprintln!("bek-browser: {error}"),
+        }
+        if let Some(popup) = &self.popup {
+            self.popup =
+                popup.translated(language).map_err(|error| eprintln!("bek-browser: {error}")).ok();
+        }
+        for app in self.apps.values_mut() {
+            app.touch();
+        }
+        self.title_settings();
+        self.redraws.popup = true;
     }
 
     /// The bar drawn over the whole of `canvas`, `scale` of its pixels a
@@ -254,6 +438,16 @@ impl Window {
         self.popup.as_ref().map_or_else(Vec::new, Popup::outline)
     }
 
+    /// The tabs kept for the next start, when they changed.
+    fn keep_session(&mut self) {
+        let Some(key) = self.session else {
+            return;
+        };
+        let tabs = self.tabs.all().iter().map(|tab| tab.address.clone()).collect();
+        let front = self.tabs.place(self.tabs.current().id).unwrap_or(0);
+        self.profile_mut().keep_session(key, Session { tabs, front });
+    }
+
     fn dispatch(&mut self, event: Event) -> Outcome {
         match event {
             Event::Pointer { action, at, modifiers } => self.pointer(action, at, modifiers),
@@ -269,7 +463,7 @@ impl Window {
             Event::Blurred => {
                 self.focus = Focus::Page;
                 self.address = None;
-                Outcome::default()
+                Outcome { effects: self.put_suggestions_away(), handled: false }
             }
             Event::Page { tab, news } => self.page_said(tab, news),
             Event::Download { id, news } => self.download_said(id, news),
@@ -280,18 +474,21 @@ impl Window {
             }
             Event::App { tab, input } => self.app_input(tab, input),
             Event::Maximized(maximized) => {
-                self.maximized = maximized;
+                self.frame.maximized = maximized;
                 Outcome::default()
             }
             Event::WindowButtons(buttons) => {
                 self.chrome.show_window_buttons(&buttons);
+                self.buttons = buttons;
                 Outcome::default()
             }
         }
     }
 
-    /// The bar, and the open popup, made to show the window as it is now.
+    /// The bar, the open popup, and the pages of what every window
+    /// shares, made to show the window as it is now.
     fn refresh(&mut self) {
+        self.follow_profile();
         if self.focus != Focus::Address {
             self.address = None;
         }
@@ -316,16 +513,42 @@ impl Window {
             prompt: self.prompts.shown(current.id),
             downloads: !self.downloads.is_empty(),
             open: self.popup.as_ref().map(|popup| popups::opener(popup.kind)),
-            maximized: self.maximized,
+            bookmarked: self.profile.borrow().bookmarks.has(&current.address),
+            frame: self.frame,
         };
         if let Err(error) = self.chrome.show(&shown) {
             // A page's title or address too long for the bar: the page
             // goes on, the bar shows what it had.
             eprintln!("bek-browser: {error}");
         }
+        self.keep_session();
         self.refresh_popup();
         self.redraws.bar = true;
     }
+}
+
+/// A tab for each address, the first in front; one on the start page for
+/// none. Words are searched for at `search`.
+fn tabs_of(addresses: &[String], exists: fn(&Path) -> bool, search: &str) -> Tabs {
+    let uris: Vec<String> = addresses
+        .iter()
+        .filter_map(|text| address::resolve_searching(text, exists, search))
+        .collect();
+    let mut tabs = Tabs::new(uris.first().map_or(address::START, String::as_str));
+    for uri in uris.iter().skip(1) {
+        tabs.open(uri);
+    }
+    tabs.select_place(0);
+    tabs
+}
+
+/// `change` made to the history a window keeps what it visits in: a
+/// private window's own, else every window's. Either way the windows are
+/// told: their start pages show it.
+fn record(profile: &Shared, own: &mut Option<History>, change: impl FnOnce(&mut History)) {
+    let mut profile = profile.borrow_mut();
+    change(own.as_mut().unwrap_or(&mut profile.history));
+    profile.changed();
 }
 
 /// How a field shows: being edited while it has the keyboard, at rest
@@ -335,6 +558,18 @@ fn line<'a>(field: &'a Field, focused: bool, composing: &'a str) -> field_view::
         field_view::Shown::Editing(field, composing)
     } else {
         field_view::Shown::Resting(field.text())
+    }
+}
+
+impl Drop for Window {
+    /// A window closed while others stay open: its tabs forgotten. The
+    /// last one closed keeps them.
+    fn drop(&mut self) {
+        if let Some(key) = self.session
+            && Rc::strong_count(&self.profile) > 1
+        {
+            self.profile_mut().window_closed(key);
+        }
     }
 }
 

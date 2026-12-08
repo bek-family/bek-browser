@@ -7,7 +7,10 @@
 use page::dom::NodeId;
 use render::{Canvas, Fonts};
 
+use crate::bookmarks::Bookmarks;
+use crate::history::{History, bare};
 use crate::input::Cursor;
+use crate::language::Language;
 use crate::store::{Installed, Job, Offer, Store};
 use crate::view::{Error, View};
 
@@ -16,6 +19,9 @@ const STYLE: &str = include_str!("../ui/start.css");
 const TILE: &str = include_str!("../ui/tile.html");
 const LISTING: &str = include_str!("../ui/listing.html");
 const NEED: &str = include_str!("../ui/need.html");
+const SITE: &str = include_str!("../ui/site.html");
+/// How many recent sites the page shows.
+const RECENT: usize = 6;
 
 /// The colours an app's letter sits on, as Bek UI's tiles have them; an
 /// app's name picks one.
@@ -32,6 +38,8 @@ pub enum Action {
     Details(String),
     /// Back to the apps and the store.
     Home,
+    /// A site kept or visited, opened in this tab.
+    Visit(String),
     /// The app let do a need, or no longer.
     Allow {
         app: String,
@@ -56,8 +64,28 @@ impl StartPage {
     /// # Errors
     ///
     /// When its markup or stylesheet is wrong: a fault of the build.
-    pub fn new() -> Result<Self, Error> {
-        Ok(Self { view: View::new(MARKUP, STYLE)?, details: None, removing: false })
+    pub fn new(language: Language) -> Result<Self, Error> {
+        Ok(Self { view: View::new(MARKUP, STYLE, language)?, details: None, removing: false })
+    }
+
+    /// Whether it says it is a private window's.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: an attribute's change.
+    pub fn set_private(&mut self, private: bool) -> Result<(), Error> {
+        let note = self.view.find("private-note")?;
+        Ok(self.view.show(note, private)?)
+    }
+
+    /// The page in `language`, scrolled as it was, showing what it showed.
+    ///
+    /// # Errors
+    ///
+    /// As [`StartPage::new`].
+    pub fn translate(&mut self, language: Language) -> Result<(), Error> {
+        self.view = self.view.translated(MARKUP, STYLE, language)?;
+        Ok(())
     }
 
     /// The page made to show `store` as it is now.
@@ -65,7 +93,7 @@ impl StartPage {
     /// # Errors
     ///
     /// When a word is too long for a document to hold.
-    pub fn show(&mut self, store: &Store) -> Result<(), Error> {
+    pub fn show(&mut self, store: &Store, sites: (&History, &Bookmarks)) -> Result<(), Error> {
         let details = self.details.clone().and_then(|name| store.find(&name).cloned());
         if details.is_none() {
             self.details = None;
@@ -75,6 +103,13 @@ impl StartPage {
         self.view.show(page, details.is_some())?;
         self.show_installed(store)?;
         self.show_offer(store)?;
+        let (history, bookmarks) = sites;
+        let kept: Vec<(&str, &str)> =
+            bookmarks.all().iter().map(|b| (b.uri.as_str(), b.label())).collect();
+        self.show_sites(("kept", "kept-section"), &kept)?;
+        let recent: Vec<(&str, &str)> =
+            history.recent(RECENT).into_iter().map(|v| (v.uri.as_str(), v.label())).collect();
+        self.show_sites(("recent", "recent-section"), &recent)?;
         if let Some(app) = details {
             self.show_details(&app)?;
         }
@@ -105,6 +140,7 @@ impl StartPage {
             "install" => Action::Install(app()?),
             "details" => Action::Details(app()?),
             "home" => Action::Home,
+            "visit" => Action::Visit(self.view.document.get_attribute(node, "data-uri")?),
             "remove" => Action::Remove(app()?),
             "need" => {
                 let need = self.view.document.get_attribute(node, "data-need")?;
@@ -132,6 +168,32 @@ impl StartPage {
     #[must_use]
     pub fn outline(&self) -> Vec<String> {
         self.view.document.outline()
+    }
+
+    /// Sites in the list `holder` (its section hidden for none): each its
+    /// host's letter, its title, its host.
+    fn show_sites(
+        &mut self,
+        (holder, section): (&str, &str),
+        sites: &[(&str, &str)],
+    ) -> Result<(), Error> {
+        let (holder, section) = (self.view.find(holder)?, self.view.find(section)?);
+        self.clear(holder);
+        for (uri, title) in sites {
+            let host = bare(uri).split(['/', '?', '#']).next().unwrap_or_default().to_owned();
+            let row = self.element("listing", SITE, &host)?;
+            self.view.document.toggle_class(row, "site", true)?;
+            self.view.document.set_attribute(row, "data-control", "visit")?;
+            self.view.document.set_attribute(row, "data-uri", uri)?;
+            self.fill(row, &host, title, Some(&host))?;
+            let letter = self.view.find_in(row, ".letter")?;
+            let first =
+                host.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+            self.view.write(letter, &first)?;
+            self.view.document.append_child(holder, row)?;
+        }
+        self.view.show(section, !sites.is_empty())?;
+        Ok(())
     }
 
     fn show_installed(&mut self, store: &Store) -> Result<(), Error> {
@@ -246,7 +308,7 @@ impl StartPage {
         let node = document.create_element("div")?;
         document.toggle_class(node, class, true)?;
         document.set_attribute(node, "data-app", name)?;
-        document.set_markup(node, markup)?.map_err(Error::Markup)?;
+        self.view.set_markup(node, markup)?;
         Ok(node)
     }
 

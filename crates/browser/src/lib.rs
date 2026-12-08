@@ -7,17 +7,26 @@
 
 pub mod address;
 pub mod apps;
+pub mod blocking;
+pub mod bookmarks;
 pub mod chrome;
 pub mod downloads;
 pub mod error_page;
 pub mod field;
 pub mod field_view;
+pub mod history;
 pub mod input;
 pub mod keys;
+pub mod language;
 pub mod popup;
+pub mod profile;
 pub mod prompts;
+pub mod session;
+pub mod settings;
+pub mod settings_page;
 pub mod start;
 pub mod store;
+pub mod suggest;
 pub mod tabs;
 pub mod view;
 pub mod window;

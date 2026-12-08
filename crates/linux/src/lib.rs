@@ -7,6 +7,7 @@ mod input;
 mod pages;
 mod popup;
 mod questions;
+mod settings;
 mod shell;
 mod shot;
 mod surface;
@@ -35,8 +36,10 @@ pub struct Options {
     pub shot: Option<PathBuf>,
     /// Save the window into this folder each time SIGUSR1 comes.
     pub shots: Option<PathBuf>,
-    /// Light or dark: the desktop's unless told.
+    /// Light or dark: as the settings say unless told.
     pub theme: Theme,
+    /// A private window: nothing it visits kept.
+    pub private: bool,
 }
 
 /// Why the window could not be shown.
@@ -61,8 +64,20 @@ pub fn run(options: Options) -> bool {
     let shells: Shells = Rc::new(RefCell::new(Vec::new()));
     let (failure, kept) = (Rc::clone(&failed), Rc::clone(&shells));
     application.connect_activate(move |application| {
+        theme::tell(options.theme);
+        settings::apply(&browser::settings::Settings::load());
         follow_session(&kept);
-        open(application, &options, &failure, &kept);
+        if let Some(first) = open(application, &options, &failure, &kept) {
+            let restoring = first.core.borrow_mut().take_restoring();
+            for session in restoring {
+                keep_or_fail(
+                    application,
+                    window::restore(application, &session, Rc::clone(&failure)),
+                    &failure,
+                    &kept,
+                );
+            }
+        }
         new_windows(application, &failure, &kept);
     });
     // GTK is given no arguments: the browser reads its own.
@@ -79,38 +94,75 @@ fn open(
     options: &Options,
     failure: &Rc<Cell<bool>>,
     shells: &Shells,
-) {
-    match window::open(application, options, Rc::clone(failure)) {
-        Ok(shell) => keep(shells, shell),
+) -> Option<Rc<shell::Shell>> {
+    let opened = window::open(application, options, Rc::clone(failure));
+    keep_or_fail(application, opened, failure, shells)
+}
+
+/// The window opened kept; the browser ended when it could not be.
+fn keep_or_fail(
+    application: &gtk::Application,
+    opened: Result<Rc<shell::Shell>, Error>,
+    failure: &Rc<Cell<bool>>,
+    shells: &Shells,
+) -> Option<Rc<shell::Shell>> {
+    match opened {
+        Ok(shell) => {
+            keep(shells, Rc::clone(&shell));
+            Some(shell)
+        }
         Err(error) => {
             eprintln!("bek-browser: {error}");
             failure.set(true);
             application.quit();
+            None
         }
     }
 }
 
-/// `app.new-window`, which the menu and Ctrl+N ask for: a blank window.
+/// `app.new-window` and `app.new-private-window`, which the menu, Ctrl+N
+/// and Ctrl+Shift+N ask for: a window on the start page.
 fn new_windows(application: &gtk::Application, failure: &Rc<Cell<bool>>, shells: &Shells) {
-    let action = gio::SimpleAction::new("new-window", None);
-    let (failure, shells) = (Rc::clone(failure), Rc::clone(shells));
-    let told = application.downgrade();
-    action.connect_activate(move |_, _| {
-        if let Some(application) = told.upgrade() {
-            open(&application, &Options::default(), &failure, &shells);
-        }
-    });
-    application.add_action(&action);
+    for (name, private) in [("new-window", false), ("new-private-window", true)] {
+        let action = gio::SimpleAction::new(name, None);
+        let (failure, shells) = (Rc::clone(failure), Rc::clone(shells));
+        let told = application.downgrade();
+        action.connect_activate(move |_, _| {
+            if let Some(application) = told.upgrade() {
+                let options = Options { private, ..Options::default() };
+                open(&application, &options, &failure, &shells);
+            }
+        });
+        application.add_action(&action);
+    }
 }
 
-/// What the pages share: their sites' icons kept, and each download told
-/// to the window whose page began it.
+/// A private window's downloads told to it.
+fn follow_downloads(session: &webkit::NetworkSession, shell: &Rc<shell::Shell>) {
+    let told = Rc::downgrade(shell);
+    session.connect_download_started(move |_, download| {
+        if let Some(shell) = told.upgrade() {
+            downloads::follow(&shell, download);
+        }
+    });
+}
+
+/// What the pages share: their cookies and their sites' icons kept from
+/// one start to the next (WebKit keeps cookies only in memory unless told
+/// where), and each download told to the window whose page began it.
 fn follow_session(shells: &Shells) {
     let Some(session) = webkit::NetworkSession::default() else {
         return;
     };
     if let Some(data) = session.website_data_manager() {
         data.set_favicons_enabled(true);
+    }
+    if let Some(cookies) = session.cookie_manager() {
+        let file = browser::apps::data_folder().join("cookies.sqlite");
+        cookies.set_persistent_storage(
+            &file.to_string_lossy(),
+            webkit::CookiePersistentStorage::Sqlite,
+        );
     }
     let shells = Rc::downgrade(shells);
     session.connect_download_started(move |_, download| {

@@ -52,7 +52,11 @@ pub fn listen(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
             .map(String::from)
             .unwrap_or_default();
         let (page, certificate) = (page.clone(), certificate.clone());
-        page.load_alternate_html(&error_page::untrusted(uri), uri, None);
+        page.load_alternate_html(
+            &error_page::untrusted(uri, crate::pages::language(&told)),
+            uri,
+            None,
+        );
         let question = Question::Certificate { page, certificate, host, uri: uri.to_owned() };
         shell.questions.borrow_mut().insert(id, question);
         tell(&told, tab, News::Untrusted { id, uri: uri.to_owned() });

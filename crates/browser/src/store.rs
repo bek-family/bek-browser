@@ -54,6 +54,13 @@ impl Store {
         Self::new(Repository::of_desktop(), shelf, waker)
     }
 
+    /// A store of no repository, whose installed apps are nowhere: what a
+    /// test's window has.
+    #[must_use]
+    pub fn nowhere() -> Self {
+        Self::new(None, Shelf::default(), Arc::new(|| {}))
+    }
+
     fn new(repository: Option<Repository>, shelf: Shelf, waker: Waker) -> Self {
         let mut store = Self {
             repository,

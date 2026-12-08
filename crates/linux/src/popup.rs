@@ -62,8 +62,12 @@ pub fn listen(shell: &Rc<Shell>) {
     });
 }
 
-/// The popup opened below `anchor`, a place on the bar, `size` large.
-pub fn open(shell: &Shell, anchor: Rect, size: (f32, f32)) {
+/// The popup opened below `anchor`, a place on the bar, `size` large; one
+/// that `grabs` closes at a click outside it, one that does not leaves the
+/// keyboard where it is.
+pub fn open(shell: &Shell, anchor: Rect, size: (f32, f32), grabs: bool) {
+    shell.popover.set_autohide(grabs);
+    shell.popover.set_halign(if grabs { gtk::Align::End } else { gtk::Align::Start });
     resize(&shell.popup, size);
     let pointing = gdk::Rectangle::new(
         anchor.x as i32,

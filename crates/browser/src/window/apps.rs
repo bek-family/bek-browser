@@ -9,7 +9,7 @@ use render::Canvas;
 
 use super::{Effect, Outcome, Way, Window};
 use crate::address;
-use crate::apps::{AppInput, AppTab, Waker};
+use crate::apps::{AppInput, AppTab, NOT_INSTALLED, Scratch, Waker};
 use crate::tabs::TabId;
 
 impl Window {
@@ -17,7 +17,7 @@ impl Window {
     /// window to send [`super::Event::Tick`]: an app's component has come,
     /// an app's fetch has its answer.
     pub fn set_waker(&mut self, waker: Waker) {
-        self.store.set_waker(Arc::clone(&waker));
+        self.profile_mut().store.set_waker(Arc::clone(&waker));
         self.waker = waker;
     }
 
@@ -40,8 +40,10 @@ impl Window {
         let zoom = self.tabs.all().iter().find(|shown| shown.id == tab).map(|shown| shown.zoom);
         if self.starts.contains(&tab) {
             self.start_page.draw(canvas, &mut self.fonts, dark, scale);
+        } else if self.settings_tabs.contains(&tab) {
+            self.settings_page.draw(canvas, &mut self.fonts, dark, scale);
         } else if let (Some(app), Some(zoom)) = (self.apps.get_mut(&tab), zoom) {
-            app.draw(canvas, &mut self.app_fonts, dark, (scale, zoom));
+            app.draw(canvas, &mut self.app_fonts, (dark, self.language), (scale, zoom));
         }
     }
 
@@ -58,52 +60,65 @@ impl Window {
     /// hidden app is not drawn.
     pub fn take_app_redraw(&mut self) -> Option<TabId> {
         let tab = self.tabs.current().id;
-        let start = self.starts.contains(&tab) && std::mem::take(&mut self.redraws.start);
+        let own = self.starts.contains(&tab) || self.settings_tabs.contains(&tab);
+        let start = own && std::mem::take(&mut self.redraws.start);
         let changed = start || self.apps.get_mut(&tab).is_some_and(AppTab::take_redraw);
         changed.then_some(tab)
     }
 
-    /// The page for `uri` made for `tab`: the start page, an app (one
-    /// installed, by its name, or a component), or a web page.
+    /// The page for `uri` made for `tab`: the start page, the settings, an
+    /// app (one installed, by its name, or a component), or a web page.
     pub(super) fn open_page(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
         if uri == address::START {
             self.starts.insert(tab);
             self.show_start();
             return vec![Effect::OpenApp(tab)];
         }
+        if uri == address::SETTINGS {
+            self.settings_tabs.insert(tab);
+            self.show_settings();
+            self.title_settings();
+            return vec![Effect::OpenApp(tab)];
+        }
         if !address::is_app(uri) {
             return vec![Effect::Open { tab, uri: uri.to_owned() }];
         }
         let waker = Arc::clone(&self.waker);
+        let profile = self.profile.borrow();
         let app = match address::installed_app(uri) {
-            Some(name) => match (self.store.source(name), self.store.find(name)) {
-                (Some(source), Some(kept)) => {
+            Some(name) => {
+                if let (Some(source), Some(kept)) =
+                    (profile.store.source(name), profile.store.find(name))
+                {
                     AppTab::allowed(&source, Some(kept.allowed.clone()), waker)
+                } else {
+                    let why = self.language.text(NOT_INSTALLED).replace("{name}", name);
+                    AppTab::failed(uri, &why, waker)
                 }
-                _ => AppTab::failed(uri, &format!("{name} is not installed"), waker),
-            },
+            }
             None => AppTab::open(uri, waker),
         };
+        drop(profile);
+        let app = app.kept_in(self.scratch.as_ref().map(Scratch::folder));
         self.apps.insert(tab, app);
         vec![Effect::OpenApp(tab)]
     }
 
-    /// Whether `tab` shows a page the window draws: an app's, or the start
-    /// page.
+    /// Whether `tab` shows a page the window draws: an app's, the start
+    /// page, or the settings.
     fn native(&self, tab: TabId) -> bool {
-        self.apps.contains_key(&tab) || self.starts.contains(&tab)
+        self.apps.contains_key(&tab) || self.starts.contains(&tab) || self.shows_settings(tab)
     }
 
     /// `tab` sent to `uri`: a web page goes there; a tab changing kind
     /// has its page made again, of the other kind.
     pub(super) fn load_in(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
-        let is_app = address::is_app(uri) || uri == address::START;
+        let is_app = address::is_app(uri) || uri == address::START || uri == address::SETTINGS;
         let was_app = self.native(tab);
         if !was_app && !is_app {
             return vec![Effect::Load { tab, uri: uri.to_owned() }];
         }
-        self.apps.remove(&tab);
-        self.starts.remove(&tab);
+        self.forget_page(tab);
         let mut effects = if was_app && is_app { Vec::new() } else { vec![Effect::Close(tab)] };
         let opened = self.open_page(tab, uri);
         if !(was_app && is_app) {
@@ -135,6 +150,9 @@ impl Window {
         if self.starts.contains(&tab) {
             return self.start_input(tab, &input);
         }
+        if self.shows_settings(tab) {
+            return self.settings_input(&input);
+        }
         let Some(app) = self.apps.get_mut(&tab) else {
             return Outcome::default();
         };
@@ -143,11 +161,20 @@ impl Window {
         Outcome::taken(effects)
     }
 
+    /// `tab`'s page of the window's own forgotten: it shows another, or
+    /// it closed.
+    pub(super) fn forget_page(&mut self, tab: TabId) {
+        self.apps.remove(&tab);
+        self.starts.remove(&tab);
+        self.settings_tabs.remove(&tab);
+    }
+
     /// The apps woken: a component come is started, the app in front
     /// answers what it has to; their titles kept on their tabs.
     pub(super) fn tick(&mut self) -> Outcome {
-        if self.store.poll() {
-            self.show_start();
+        let polled = self.profile_mut().store.poll();
+        if polled {
+            self.profile_mut().changed();
         }
         let front = self.tabs.current().id;
         let now = Instant::now();
@@ -179,7 +206,7 @@ impl Window {
             .collect();
         let mut effects = Vec::new();
         for (opener, text) in asked {
-            if let Some(uri) = address::resolve(&text, self.exists) {
+            if let Some(uri) = address::resolve_searching(&text, self.exists, self.search()) {
                 let tab = self.tabs.open_after(opener, &uri, true);
                 effects.extend(self.open_page(tab, &uri));
                 effects.extend([Effect::Show(tab), Effect::FocusPage(tab)]);

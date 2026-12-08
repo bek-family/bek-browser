@@ -18,7 +18,7 @@ use gtk::{gio, glib};
 use webkit::prelude::*;
 
 use crate::questions::Question;
-use crate::{apps, pages, popup, questions, shot};
+use crate::{apps, pages, popup, questions, settings, shot};
 
 /// The core window and the widgets that show it.
 pub struct Shell {
@@ -47,6 +47,9 @@ pub struct Shell {
     /// The input method the bar's fields are typed through.
     pub method: gtk::IMMulticontext,
     pub dark: Cell<bool>,
+    /// A private window's own network session, which keeps nothing: its
+    /// pages' cookies, storage and cache gone with it.
+    pub session: Option<webkit::NetworkSession>,
     /// The shot to take once the pages have loaded, for `--shot`.
     pub shot: Option<Rc<shot::Shot>>,
 }
@@ -82,6 +85,11 @@ impl Shell {
     pub fn widget(&self, tab: TabId) -> Option<gtk::Widget> {
         let page = self.page(tab).map(Cast::upcast);
         page.or_else(|| self.apps.borrow().get(&tab).map(|area| area.clone().upcast()))
+    }
+
+    /// Its tabs' pages.
+    pub fn all_pages(&self) -> Vec<webkit::WebView> {
+        self.pages.borrow().values().cloned().collect()
     }
 
     /// The tab whose page `page` is.
@@ -194,15 +202,22 @@ impl Shell {
             Effect::Copy(text) => self.bar.clipboard().set_text(&text),
             Effect::Paste => self.paste(),
             Effect::Answer { id, allow } => questions::answer(self, id, allow),
-            Effect::OpenPopup { anchor, size } => popup::open(self, anchor, size),
+            Effect::OpenPopup { anchor, size, grabs } => popup::open(self, anchor, size, grabs),
             Effect::ClosePopup => self.popover.popdown(),
             Effect::OpenFile(path) => self.launch(&path, false),
             Effect::ShowFile(path) => self.launch(&path, true),
-            Effect::NewWindow => {
+            Effect::NewWindow { private } => {
                 if let Some(application) = self.window.application() {
-                    application.activate_action("new-window", None);
+                    let action = if private { "new-private-window" } else { "new-window" };
+                    application.activate_action(action, None);
                 }
             }
+            Effect::Shared => {
+                settings::apply(&self.core.borrow().settings());
+                // Each window shows it once this one is done.
+                glib::idle_add_local_once(tick_all);
+            }
+            Effect::ClearSiteData => settings::clear_site_data(),
             Effect::Window(button) => self.window_button(button),
             Effect::Cursor(cursor) => self.bar.set_cursor_from_name(Some(cursor_name(cursor))),
             _ => {}
@@ -284,16 +299,20 @@ pub fn register(shell: &Rc<Shell>) {
     });
 }
 
+/// The shells of the windows open.
+pub fn all() -> Vec<Rc<Shell>> {
+    SHELLS.with_borrow(|shells| shells.iter().filter_map(Weak::upgrade).collect())
+}
+
+/// A tick sent to each window.
+fn tick_all() {
+    for shell in all() {
+        shell.send(Event::Tick);
+    }
+}
+
 /// What wakes the windows from another thread: a tick sent to each, on
 /// GTK's thread.
 pub fn waker() -> browser::apps::Waker {
-    Arc::new(|| {
-        glib::MainContext::default().invoke(|| {
-            let shells: Vec<Rc<Shell>> =
-                SHELLS.with_borrow(|shells| shells.iter().filter_map(Weak::upgrade).collect());
-            for shell in shells {
-                shell.send(Event::Tick);
-            }
-        });
-    })
+    Arc::new(|| glib::MainContext::default().invoke(tick_all))
 }

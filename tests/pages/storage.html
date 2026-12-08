@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What the site keeps</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; background: #fafafa; color: #222; }
+  main { max-width: 640px; margin: 64px auto; padding: 0 24px; }
+  h1 { font-size: 32px; margin: 0 0 12px; }
+  .card { padding: 20px 24px; border-radius: 16px; background: #fff;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121212; color: #eee; }
+    .card { background: #1e1e1e; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>What the site keeps</h1>
+  <div class="card">
+    <p id="visits"></p>
+    <p id="cookie"></p>
+    <p id="language"></p>
+  </div>
+</main>
+<script>
+  // Counted in the site's storage and in a cookie: cleared with the
+  // site's data, never kept by a private window past its closing.
+  const visits = Number(localStorage.getItem('visits') || 0) + 1;
+  localStorage.setItem('visits', String(visits));
+  const kept = (document.cookie.match(/(?:^|; )seen=(\d+)/) || [])[1];
+  document.cookie = 'seen=' + visits + '; max-age=86400; path=/';
+  document.getElementById('visits').textContent = 'Visits stored: ' + visits;
+  document.getElementById('cookie').textContent = 'Cookie before: ' + (kept || 'none');
+  document.getElementById('language').textContent = 'Languages asked for: ' + navigator.languages.join(', ');
+</script>
+</body>
+</html>

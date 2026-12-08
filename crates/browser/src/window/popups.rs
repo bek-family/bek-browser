@@ -14,6 +14,7 @@ pub fn opener(kind: Kind) -> Control {
     match kind {
         Kind::Menu => Control::Menu,
         Kind::Downloads => Control::Downloads,
+        Kind::Suggestions => Control::Address,
     }
 }
 
@@ -42,7 +43,13 @@ impl Window {
         let Some(anchor) = self.chrome.place_of(&mut self.fonts, opener(kind)) else {
             return effects;
         };
-        match Popup::new(kind) {
+        let made = Popup::new(kind, self.language).and_then(|mut popup| {
+            if kind == Kind::Suggestions {
+                popup.set_width(anchor.width)?;
+            }
+            Ok(popup)
+        });
+        match made {
             Ok(popup) => self.popup = Some(popup),
             Err(error) => {
                 eprintln!("bek-browser: {error}");
@@ -51,7 +58,7 @@ impl Window {
         }
         self.refresh_popup();
         let size = self.popup_size().unwrap_or_default();
-        effects.push(Effect::OpenPopup { anchor, size });
+        effects.push(Effect::OpenPopup { anchor, size, grabs: kind != Kind::Suggestions });
         effects
     }
 
@@ -70,6 +77,7 @@ impl Window {
         let shown = match popup.kind {
             Kind::Menu => popup.show_zoom(self.tabs.current().zoom),
             Kind::Downloads => popup.show_downloads(self.downloads.all()),
+            Kind::Suggestions => popup.show_suggestions(&self.suggestions, self.selected),
         };
         if let Err(error) = shown {
             eprintln!("bek-browser: {error}");
@@ -116,6 +124,7 @@ impl Window {
                 .filter(|download| download.state == State::Done)
                 .map(|download| vec![Effect::OpenFile(download.path.clone())])
                 .unwrap_or_default(),
+            Item::Suggestion(place) => self.go_to_suggestion(place),
             Item::Show(id) => {
                 let shown = self.downloads.get(id).map(|download| download.path.clone());
                 shown.map(|path| vec![Effect::ShowFile(path)]).unwrap_or_default()

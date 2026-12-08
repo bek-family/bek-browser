@@ -7,6 +7,12 @@
   display: flex; flex-direction: column;
   background: var(--bar-ground); color: var(--on-bar);
 }
+/* A private window's strip: a colour of its own, so that it is never
+   taken for another. */
+.chrome.private .strip { background: #3b2a5c; }
+.chrome.private .tab { color: #f2f2f5; }
+.chrome.private .tab.current { color: var(--on-bar); }
+.chrome.private .window-button, .chrome.private .new-tab { color: #f2f2f5; }
 
 /* The strip: tabs share its width, shrinking as more open; what is left
    of it (the grip) drags the window. */
@@ -98,6 +104,15 @@
   font-size: 12px; padding: 2px 8px; border-radius: 10px; cursor: pointer;
   background: var(--hover); color: var(--on-bar-muted);
 }
+
+/* The page kept as a bookmark, or not: the star filled when it is. */
+.star {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 13px; color: var(--on-bar-muted);
+}
+.star:hover { background: var(--hover); }
+.star.kept { color: var(--accent); }
+.star x-icon { font-size: 18px; }
 
 /* A site's own Bek app, offered: opened in the tab when clicked. */
 .app-link {

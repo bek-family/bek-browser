@@ -31,7 +31,9 @@ impl Window {
             Command::Back => self.go(Way::Back),
             Command::Forward => self.go(Way::Forward),
             Command::Reload => self.go(Way::Reload),
-            Command::NewWindow => vec![Effect::NewWindow],
+            Command::NewWindow => vec![Effect::NewWindow { private: false }],
+            Command::NewPrivateWindow => vec![Effect::NewWindow { private: true }],
+            Command::Settings => self.open_settings(),
             Command::ZoomIn => self.zoom(next_zoom(self.tabs.current().zoom, true)),
             Command::ZoomOut => self.zoom(next_zoom(self.tabs.current().zoom, false)),
             Command::ZoomReset => self.zoom(NORMAL_ZOOM),
@@ -41,6 +43,16 @@ impl Window {
             Command::Print => vec![Effect::Print(tab)],
             Command::Downloads => self.toggle_popup(Kind::Downloads),
             Command::Inspect => vec![Effect::Inspect(tab)],
+            Command::Bookmark => {
+                let shown = self.tabs.current();
+                if shown.address.starts_with("http") {
+                    let (uri, title) = (shown.address.clone(), shown.title.clone());
+                    let mut profile = self.profile_mut();
+                    profile.bookmarks.toggle(&uri, &title);
+                    profile.changed();
+                }
+                Vec::new()
+            }
         }
     }
 
@@ -86,8 +98,7 @@ impl Window {
     /// its last tab.
     pub(super) fn close_tab(&mut self, id: TabId) -> Vec<Effect> {
         let was_front = self.tabs.current().id == id;
-        self.apps.remove(&id);
-        self.starts.remove(&id);
+        self.forget_page(id);
         let mut effects: Vec<Effect> = self
             .prompts
             .forget(id)
