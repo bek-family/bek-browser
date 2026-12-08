@@ -15,7 +15,7 @@ impl Window {
             News::Created => self.adopt(id),
             News::OpenBehind(uri) => {
                 let tab = self.tabs.open_after(id, &uri, false);
-                vec![Effect::Open { tab, uri }]
+                self.open_page(tab, &uri)
             }
             News::CloseRequested => self.close_tab(id),
             News::Asks { id: asked, permission } => {

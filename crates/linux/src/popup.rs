@@ -46,9 +46,9 @@ pub fn listen(shell: &Rc<Shell>) {
     let told = Rc::downgrade(shell);
     surface::paint(
         &shell.popup,
-        Box::new(move |canvas| {
+        Box::new(move |canvas, scale| {
             if let Some(shell) = told.upgrade() {
-                shell.core.borrow_mut().draw_popup(canvas, shell.dark.get());
+                shell.core.borrow_mut().draw_popup(canvas, shell.dark.get(), scale);
             }
         }),
     );

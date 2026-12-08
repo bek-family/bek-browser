@@ -3,6 +3,7 @@
 //! platform's window must then do — the effects it carries out. The
 //! window is told and tells; it touches no widget itself.
 
+mod apps;
 mod commands;
 mod events;
 mod find;
@@ -11,12 +12,15 @@ mod pages;
 mod pointer;
 mod popups;
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use render::{Canvas, Fonts, Rect};
 
 pub use self::events::{Effect, Event, News, Outcome, Way};
 use crate::address::{self, BLANK};
+use crate::apps::{AppTab, Waker};
 use crate::chrome::{Chrome, Error, Finding, Shown};
 use crate::downloads::Downloads;
 use crate::field::Field;
@@ -58,6 +62,9 @@ pub struct Window {
     tabs: Tabs,
     chrome: Chrome,
     fonts: Fonts,
+    /// The fonts apps' pages are drawn with, their text as large as the
+    /// desktop's.
+    app_fonts: Fonts,
     focus: Focus,
     /// What is typed in the address field, while it has the keyboard.
     address: Option<Field>,
@@ -68,6 +75,9 @@ pub struct Window {
     prompts: Prompts,
     downloads: Downloads,
     popup: Option<Popup>,
+    /// The tabs that show apps, and the apps.
+    apps: HashMap<TabId, AppTab>,
+    waker: Waker,
     press: Option<Press>,
     cursor: Cursor,
     maximized: bool,
@@ -104,6 +114,7 @@ impl Window {
             tabs,
             chrome: Chrome::new()?,
             fonts: Fonts::new(),
+            app_fonts: Fonts::new(),
             focus: Focus::Page,
             address: None,
             find: None,
@@ -111,6 +122,8 @@ impl Window {
             prompts: Prompts::default(),
             downloads: Downloads::default(),
             popup: None,
+            apps: HashMap::new(),
+            waker: Arc::new(|| {}),
             press: None,
             cursor: Cursor::Default,
             maximized: false,
@@ -125,9 +138,10 @@ impl Window {
     /// What the platform's window does first: each tab's page made, the
     /// first shown and given the keyboard — or, when it is blank, the field.
     pub fn start(&mut self) -> Vec<Effect> {
-        let opened = self.tabs.all().iter();
+        let opened: Vec<(TabId, String)> =
+            self.tabs.all().iter().map(|tab| (tab.id, tab.address.clone())).collect();
         let mut effects: Vec<Effect> =
-            opened.map(|tab| Effect::Open { tab: tab.id, uri: tab.address.clone() }).collect();
+            opened.iter().flat_map(|(tab, uri)| self.open_page(*tab, uri)).collect();
         let front = self.tabs.current().clone();
         effects.push(Effect::Show(front.id));
         if front.address == BLANK {
@@ -155,15 +169,16 @@ impl Window {
         outcome
     }
 
-    /// The bar drawn over the whole of `canvas`.
-    pub fn draw(&mut self, canvas: &mut Canvas, dark: bool) {
-        self.chrome.draw(canvas, &mut self.fonts, dark);
+    /// The bar drawn over the whole of `canvas`, `scale` of its pixels a
+    /// pixel of the window's (2 on a high-density screen).
+    pub fn draw(&mut self, canvas: &mut Canvas, dark: bool, scale: f32) {
+        self.chrome.draw(canvas, &mut self.fonts, dark, scale);
     }
 
     /// The open popup drawn over the whole of `canvas`.
-    pub fn draw_popup(&mut self, canvas: &mut Canvas, dark: bool) {
+    pub fn draw_popup(&mut self, canvas: &mut Canvas, dark: bool, scale: f32) {
         if let Some(popup) = &mut self.popup {
-            popup.draw(canvas, &mut self.fonts, dark);
+            popup.draw(canvas, &mut self.fonts, dark, scale);
         }
     }
 
@@ -241,6 +256,12 @@ impl Window {
             }
             Event::Page { tab, news } => self.page_said(tab, news),
             Event::Download { id, news } => self.download_said(id, news),
+            Event::Tick => self.tick(),
+            Event::TextScale(scale) => {
+                self.scale_text(scale);
+                Outcome::default()
+            }
+            Event::App { tab, input } => self.app_input(tab, input),
             Event::Maximized(maximized) => {
                 self.maximized = maximized;
                 Outcome::default()

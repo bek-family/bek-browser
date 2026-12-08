@@ -140,6 +140,10 @@ fn tell_origin(window: &gtk::ApplicationWindow, path: PathBuf) {
 fn save(window: &gtk::Window, path: &Path) -> Result<(), Error> {
     let origin = origin(window).ok_or_else(|| Error::Shot("the window shows nothing".into()))?;
     let snapshot = gtk::Snapshot::new();
+    // As many pixels as the screen shows it with: twice as many on a
+    // high-density screen.
+    let scale = window.surface().map_or(1.0, |surface| surface.scale()) as f32;
+    snapshot.scale(scale, scale);
     for part in [window.titlebar(), window.child()].into_iter().flatten() {
         if let Some(at) = part.compute_point(window, &graphene::Point::zero()) {
             draw_at(&snapshot, &part, (at.x() - origin.0, at.y() - origin.1));

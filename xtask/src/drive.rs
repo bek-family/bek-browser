@@ -6,12 +6,14 @@
 //!
 //! Steps: `click X Y`, `middle X Y`, `double X Y`, `move X Y`,
 //! `drag X Y TO_X TO_Y`, `key COMBO…` (xdotool's names: `ctrl+t`,
-//! `Return`, `alt+Left`), `type TEXT`, `wait MS`, `shot NAME` (into
+//! `Return`, `alt+Left`), `type TEXT`, `wheel X Y N` (N notches of the
+//! wheel, down; up for less than 0), `wait MS`, `shot NAME` (into
 //! `target/try/NAME.png`), `windows` (the names of the windows shown).
 //!
-//! `--serve` serves `tests/pages` over HTTP on this machine for the run
+//! `--serve` serves `tests` over HTTP on this machine for the run
 //! (Python's `http.server`), and `{server}` in `--open`'s addresses is its
-//! address: what only a site does — a download, a site's icon — is tried
+//! address (`{server}/pages/b2.html`, `{server}/apps/counter.wasm`): what
+//! only a site does — a download, a site's icon, an app fetched — is tried
 //! there.
 //!
 //! xdotool types what the keyboard has no key for by remapping a key for
@@ -72,11 +74,11 @@ pub fn run(arguments: &[String]) -> Result {
     result
 }
 
-/// `tests/pages` served over HTTP on a port no one holds: the server, and
-/// its address.
+/// `tests` served over HTTP on a port no one holds: the server, and its
+/// address.
 fn serve() -> Result<(Child, String)> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-    let pages = root().join("tests/pages");
+    let pages = root().join("tests");
     let server = Command::new("python3")
         .args(["-I", "-m", "http.server", &port.to_string(), "--bind", "127.0.0.1"])
         .arg("--directory")
@@ -157,6 +159,12 @@ impl Session {
             ("middle", [x, y]) => self.mouse(place(x, y)?, &["click", "2"]),
             ("double", [x, y]) => self.mouse(place(x, y)?, &["click", "--repeat", "2", "1"]),
             ("move", [x, y]) => self.mouse(place(x, y)?, &[]),
+            ("wheel", [x, y, notches]) => {
+                let notches: i32 = notches.parse()?;
+                let button = if notches < 0 { "4" } else { "5" };
+                let repeat = notches.unsigned_abs().to_string();
+                self.mouse(place(x, y)?, &["click", "--repeat", &repeat, "--delay", "30", button])
+            }
             ("drag", [x, y, to_x, to_y]) => self.drag(place(x, y)?, place(to_x, to_y)?),
             ("key", combos) => self.xdo(&[&["key", "--delay", "60"], combos].concat()),
             ("type", _) => self.xdo(&["type", "--delay", "40", step["type ".len()..].trim()]),

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use render::Rect;
 
+use crate::apps::AppInput;
 use crate::downloads;
 use crate::input::{Cursor, Key, Modifiers, Pointer};
 use crate::prompts::Permission;
@@ -37,6 +38,14 @@ pub enum Event {
     Page { tab: TabId, news: News },
     /// What became of a download.
     Download { id: u64, news: downloads::News },
+    /// Woken: an app's component has come, an app's fetch has its answer,
+    /// or the frame an app asked for is due.
+    Tick,
+    /// What a person did to the app in a tab.
+    App { tab: TabId, input: AppInput },
+    /// How much larger than their CSS says the desktop draws text: its
+    /// text scaling, 1 by default.
+    TextScale(f32),
     /// The window was maximized, or no longer is.
     Maximized(bool),
     /// The desktop's layout of the window's buttons.
@@ -102,6 +111,9 @@ pub enum Effect {
         tab: TabId,
         uri: String,
     },
+    /// A surface made for a tab that shows an app, which the window draws
+    /// ([`super::Window::draw_app`]).
+    OpenApp(TabId),
     /// The page the platform made for [`News::Created`] is this tab's.
     Adopt(TabId),
     Load {

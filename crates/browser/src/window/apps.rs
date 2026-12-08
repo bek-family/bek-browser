@@ -1,0 +1,157 @@
+//! A window's app tabs: a tab whose address is an app's component shows
+//! the app, run here, where another shows a web page the platform's window
+//! runs. A tab goes from one kind to the other as its address does.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use render::Canvas;
+
+use super::{Effect, Outcome, Way, Window};
+use crate::address;
+use crate::apps::{AppInput, AppTab, Waker};
+use crate::tabs::TabId;
+
+impl Window {
+    /// What wakes the platform's window from another thread, for its
+    /// window to send [`super::Event::Tick`]: an app's component has come,
+    /// an app's fetch has its answer.
+    pub fn set_waker(&mut self, waker: Waker) {
+        self.waker = waker;
+    }
+
+    /// When the tab in front wants its next frame, if it does: the
+    /// platform's window sends [`super::Event::Tick`] then.
+    #[must_use]
+    pub fn next_wake(&self) -> Option<Instant> {
+        self.apps.get(&self.tabs.current().id).and_then(AppTab::next_frame)
+    }
+
+    /// Whether the tab `tab` shows an app.
+    #[must_use]
+    pub fn shows_app(&self, tab: TabId) -> bool {
+        self.apps.contains_key(&tab)
+    }
+
+    /// The app tab `tab` drawn over the whole of `canvas`, `scale` of its
+    /// pixels a pixel of the window's, at the tab's zoom.
+    pub fn draw_app(&mut self, tab: TabId, canvas: &mut Canvas, dark: bool, scale: f32) {
+        let zoom = self.tabs.all().iter().find(|shown| shown.id == tab).map(|shown| shown.zoom);
+        if let (Some(app), Some(zoom)) = (self.apps.get_mut(&tab), zoom) {
+            app.draw(canvas, &mut self.app_fonts, dark, (scale, zoom));
+        }
+    }
+
+    /// The text of apps drawn `scale` times as large as their pages say,
+    /// as the desktop's text is.
+    pub(super) fn scale_text(&mut self, scale: f32) {
+        self.app_fonts.set_text_scale(scale);
+        for app in self.apps.values_mut() {
+            app.touch();
+        }
+    }
+
+    /// Whether the app in front has changed since it was last asked; a
+    /// hidden app is not drawn.
+    pub fn take_app_redraw(&mut self) -> Option<TabId> {
+        let tab = self.tabs.current().id;
+        let changed = self.apps.get_mut(&tab).is_some_and(AppTab::take_redraw);
+        changed.then_some(tab)
+    }
+
+    /// The page for `uri` made for `tab`: the app, or a web page.
+    pub(super) fn open_page(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
+        if address::is_app(uri) {
+            self.apps.insert(tab, AppTab::open(uri, Arc::clone(&self.waker)));
+            vec![Effect::OpenApp(tab)]
+        } else {
+            vec![Effect::Open { tab, uri: uri.to_owned() }]
+        }
+    }
+
+    /// `tab` sent to `uri`: a web page goes there; a tab changing kind
+    /// has its page made again, of the other kind.
+    pub(super) fn load_in(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
+        let (was_app, is_app) = (self.apps.contains_key(&tab), address::is_app(uri));
+        if !was_app && !is_app {
+            return vec![Effect::Load { tab, uri: uri.to_owned() }];
+        }
+        self.apps.remove(&tab);
+        let mut effects = if was_app && is_app { Vec::new() } else { vec![Effect::Close(tab)] };
+        let opened = self.open_page(tab, uri);
+        if !(was_app && is_app) {
+            effects.extend(opened);
+        }
+        effects.push(Effect::Show(tab));
+        effects
+    }
+
+    /// The app in front sent `way`: Back to its page, Reload starting it
+    /// again. Whether it was an app's.
+    pub(super) fn go_app(&mut self, way: Way) -> bool {
+        let tab = self.tabs.current().id;
+        let Some(app) = self.apps.get_mut(&tab) else {
+            return false;
+        };
+        match way {
+            Way::Back => {
+                app.back();
+            }
+            Way::Reload => *app = app.reloaded(),
+            Way::Forward | Way::Stop => {}
+        }
+        true
+    }
+
+    /// What a person did to the app in `tab`.
+    pub(super) fn app_input(&mut self, tab: TabId, input: AppInput) -> Outcome {
+        let Some(app) = self.apps.get_mut(&tab) else {
+            return Outcome::default();
+        };
+        app.input(input, &mut self.app_fonts);
+        let effects = self.open_requests();
+        Outcome::taken(effects)
+    }
+
+    /// The apps woken: a component come is started, the app in front
+    /// answers what it has to; their titles kept on their tabs.
+    pub(super) fn tick(&mut self) -> Outcome {
+        let front = self.tabs.current().id;
+        let now = Instant::now();
+        for (tab, app) in &mut self.apps {
+            let started = app.poll();
+            if *tab == front && !started {
+                app.tick(now);
+            }
+        }
+        let titled: Vec<(TabId, String)> = self
+            .apps
+            .iter()
+            .filter_map(|(tab, app)| Some((*tab, app.title()?.to_owned())))
+            .collect();
+        for (id, title) in titled {
+            if let Some(tab) = self.tabs.get_mut(id) {
+                tab.title = title;
+            }
+        }
+        Outcome::taken(self.open_requests())
+    }
+
+    /// The addresses apps asked to open, each in a tab after its app's.
+    fn open_requests(&mut self) -> Vec<Effect> {
+        let asked: Vec<(TabId, String)> = self
+            .apps
+            .iter_mut()
+            .filter_map(|(tab, app)| Some((*tab, app.take_open_request()?)))
+            .collect();
+        let mut effects = Vec::new();
+        for (opener, text) in asked {
+            if let Some(uri) = address::resolve(&text, self.exists) {
+                let tab = self.tabs.open_after(opener, &uri, true);
+                effects.extend(self.open_page(tab, &uri));
+                effects.extend([Effect::Show(tab), Effect::FocusPage(tab)]);
+            }
+        }
+        effects
+    }
+}

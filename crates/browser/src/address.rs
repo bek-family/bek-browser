@@ -114,6 +114,38 @@ fn is_port(text: &str) -> bool {
     !text.is_empty() && text.len() <= 5 && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// `text` with its `%XX` escapes turned back into their bytes: a file
+/// URI's path as the file system names it. An escape that is not one is
+/// kept as it is.
+#[must_use]
+pub fn decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let escaped = (bytes[at] == b'%')
+            .then(|| text.get(at + 1..at + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        if let Some(byte) = escaped {
+            out.push(byte);
+            at += 3;
+        } else {
+            out.push(bytes[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether the page at `uri` is a Bek app: a WebAssembly component, by its
+/// path's extension.
+#[must_use]
+pub fn is_app(uri: &str) -> bool {
+    let path = uri.split(['?', '#']).next().unwrap_or(uri);
+    path.to_ascii_lowercase().ends_with(".wasm")
+}
+
 /// `text` as a query's value: letters, digits and `-._~` as they are, a
 /// space as `+`, every other byte as `%XX`.
 fn encoded(text: &str) -> String {
@@ -155,6 +187,15 @@ mod tests {
         let exists = |path: &Path| path == Path::new("/tmp/my page.html");
         assert_eq!(resolve("/tmp/my page.html", exists).unwrap(), "file:///tmp/my%20page.html");
         assert_eq!(uri("example.com"), "https://example.com");
+    }
+
+    #[test]
+    fn a_file_uri_decodes_back_to_its_path_and_an_app_is_its_component() {
+        assert_eq!(decoded("/tmp/my%20page.html"), "/tmp/my page.html");
+        assert_eq!(decoded("/a/o%CA%BBzbek%zz"), "/a/oʻzbek%zz");
+        assert!(is_app("https://bek.uz/apps/todo.wasm?v=2"));
+        assert!(is_app("file:///home/u/Notes.WASM"));
+        assert!(!is_app("https://bek.uz/wasm/"));
     }
 
     #[test]

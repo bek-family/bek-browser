@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B3.**
+**Joriy sprint: B4.**
 
 ## B0 — Poydevor
 
@@ -115,6 +115,28 @@ qiladi; Xvfb'da xdotool F12'ni Alt bilan yuboradi.
 | B3-3 | Yashirin native tab kadr olmaydi; dvigatel keshi (Python ilova bir marta kompilyatsiya qilinadi) |
 | B3-4 | Keng oyna: ilova o'z kengligida, o'rtada; desktopga mos sozlamalar (mavzu, til, matn o'lchami) |
 | B3-5 | HiDPI va zoom: panel va native sahifa qurilma piksellarida chiziladi (bek-page'ga masshtab); Ctrl +/−/0 |
+
+**Holati (2026-12-08): yopildi.** `.wasm` manzili (fayl yoki URL) tabda
+ilova bo'lib ochiladi: komponent alohida oqimda olinadi va kompilyatsiya
+qilinadi (wasmtime keshi `~/.cache/bek-browser`), tugagach oyna
+`MainContext::invoke` bilan uyg'otiladi, ilova bek-sdk'ning `apphost`'i
+bilan telefondagidek ishga tushadi; sarlavhasi manifestdan. Tab manzili
+o'zgarsa turi ham o'zgaradi (web ↔ ilova). Ilova telefon sahifasi
+kengligidagi (536) ustunda, o'rtada; ochilguncha "Opening the app", xato
+bo'lsa sababi. Sichqoncha — teginish, ushlab sudrash — barmoq, g'ildirak,
+hover, matn va IME, Backspace/Enter. Faqat oldingi tab kadr oladi.
+Desktopdan: mavzu, til (`LANG`), vaqt zonasi, matn o'lchami
+(`gtk-xft-dpi`); ma'lumotlar `~/.local/share/bek-browser/apps/<nom>`.
+HiDPI: panel, popup'lar va ilovalar qurilma piksellarida (fraksion ham)
+chiziladi; ilova tabida zoom — ilovaning o'z masshtabi. SDK'da: bek-page
+`Viewport.scale` (d9bea9a); bek-dom ildizni viewport ichida aylantiradi,
+`fixed` joyida qoladi (bek-host f75aa9a, bek-sdk 8162624) — bu topilma
+telefonga ham tegishli: uzun sahifa umuman aylanmas edi. Sinov: 75 unit
+test (counter `tests/apps`'da: ochiladi, tap soni oshiradi); haqiqiy oynada
+counter, calculator (7+8=15), notes, todo (C# — yozish+Enter, 14 vazifa,
+g'ildirak va sudrash), Python todo (sovuq kompilyatsiya paytida tab
+"Opening", keyin ~2,5 s'da keshdan), gallery, HTTP orqali ilova,
+`GDK_SCALE=2` + 125% zoom'da bosish.
 
 ## B4 — Store va boshlang'ich sahifa
 

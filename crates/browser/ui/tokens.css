@@ -7,6 +7,7 @@
   --hover: rgba(0, 0, 0, 0.06); --press: rgba(0, 0, 0, 0.12);
   --accent: #2f80ed; --on-accent: #ffffff; --selection: rgba(47, 128, 237, 0.28);
   --danger: #e5484d; --popup: #ffffff; --shadow: rgba(0, 0, 0, 0.18);
+  --ground: #f2f3f7;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -16,5 +17,6 @@
     --hover: rgba(255, 255, 255, 0.08); --press: rgba(255, 255, 255, 0.14);
     --accent: #5b9cf5; --on-accent: #0b1220; --selection: rgba(91, 156, 245, 0.35);
     --popup: #2a2a32; --shadow: rgba(0, 0, 0, 0.5);
+    --ground: #0e0e12;
   }
 }

@@ -20,7 +20,7 @@ fn window(address: Option<&str>) -> Window {
 /// finds its controls where they are drawn.
 fn drawn(window: &mut Window) {
     let height = window.bar_height() as u32;
-    window.draw(&mut Canvas::new(1200, height), false);
+    window.draw(&mut Canvas::new(1200, height), false, 1.0);
 }
 
 fn press(window: &mut Window, button: Button, at: (f32, f32)) -> Outcome {
@@ -359,7 +359,7 @@ fn a_download_that_starts_shows_the_list_and_a_finished_one_opens() {
     window.handle(Event::Download { id: 1, news: crate::downloads::News::Done });
     assert!(window.popup_outline().join("\n").contains("Done"));
     let (width, height) = window.popup_size().unwrap();
-    window.draw_popup(&mut Canvas::new(width as u32, height as u32), false);
+    window.draw_popup(&mut Canvas::new(width as u32, height as u32), false, 1.0);
     let release = Pointer::Release { button: Button::Primary };
     let opened = window.handle(Event::PopupPointer { action: release, at: (80.0, 60.0) });
     assert_eq!(opened.effects, [Effect::ClosePopup, Effect::OpenFile("/d/a.zip".into())]);

@@ -32,7 +32,11 @@ and the usual shortcuts — over a WebKitGTK page a tab, in the desktop's
 light or dark theme. Pages behave as in any browser: site icons, links
 and `window.open` in new tabs, find in page, zoom, printing, downloads,
 permission questions, untrusted certificates, error pages, developer
-tools, and a menu — the bar's rows and popups drawn by Bek's engine too. The plan and the sprints are in Uzbek:
+tools, and a menu — the bar's rows and popups drawn by Bek's engine too.
+B3 is done too: an address that is a Bek app's component (a `.wasm` file or
+URL) opens the app in its tab — compiled on a thread of its own, cached,
+run as the phone runs it, in a column as wide as the phone's page — and
+everything is drawn at the screen's density and the tab's zoom. The plan and the sprints are in Uzbek:
 [`docs/plan.md`](docs/plan.md), [`docs/sprints.md`](docs/sprints.md).
 
 | Sprint | What |
@@ -40,7 +44,7 @@ tools, and a menu — the bar's rows and popups drawn by Bek's engine too. The p
 | B0 | Foundation: the window, the bar, the web view, shots — **done** |
 | B1 | The bar: tabs, the address field, buttons, keys — **done** |
 | B2 | Web tabs: titles, icons, downloads, permissions, find, zoom, the menu — **done** |
-| B3 | Bek app tabs; HiDPI |
+| B3 | Bek app tabs; HiDPI and zoom — **done** |
 | B4 | The store and the start page |
 | B5 | History, bookmarks, sessions, settings, private windows, blocking |
 | B6 | Packages: `.deb`, Flatpak |
@@ -62,8 +66,10 @@ cargo xtask try --open a.html "click 600 64" "type bek.uz" "key Return" "shot x"
 `cargo xtask try` drives the browser under Xvfb with xdotool — clicks,
 drags, keys, typing — and saves its window, popups included, between the
 steps (`target/try/NAME.png`), in the shots' pixels (the bar's top left is
-0 0). With `--serve`, `tests/pages` is served over HTTP for the run and
-`{server}` in `--open` names it: downloads and site icons are tried there.
+0 0). With `--serve`, `tests` is served over HTTP for the run and
+`{server}` in `--open` names it (`{server}/pages/b2.html`,
+`{server}/apps/counter.wasm`): downloads, site icons and apps fetched over
+the network are tried there.
 
 `bek-browser [address…] [--theme system|light|dark] [--shot out.png]
 [--shots folder]`: a tab for each address — a URI, a file, a host
@@ -83,6 +89,7 @@ on the desktop.
 | `crates/bek-browser` | The program |
 | `xtask` | `check`, `run`, `shot`, `try` |
 | `tests/pages` | Local pages the shots open |
+| `tests/apps` | Bek apps the tests open |
 
 Code style: [`docs/code-style.md`](docs/code-style.md).
 

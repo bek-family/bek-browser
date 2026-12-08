@@ -6,7 +6,7 @@ use crate::tabs::Tabs;
 /// The bar drawn `width` wide, as a window shows it.
 fn drawn(chrome: &mut Chrome, fonts: &mut Fonts, width: u32) {
     let mut canvas = Canvas::new(width, chrome.height() as u32);
-    chrome.draw(&mut canvas, fonts, false);
+    chrome.draw(&mut canvas, fonts, false, 1.0);
 }
 
 fn three_tabs() -> Tabs {
@@ -167,4 +167,17 @@ fn a_certificate_opened_anyway_shows_a_warning_not_a_lock() {
     chrome.show(&at_rest(&tabs)).unwrap();
     let outline = chrome.outline().join("\n");
     assert!(outline.contains("\"warning\"") && !outline.contains("\"lock\""), "{outline}");
+}
+
+#[test]
+fn a_bar_drawn_at_twice_its_scale_finds_its_controls_at_the_same_places() {
+    let (mut chrome, mut fonts) = (Chrome::new().unwrap(), Fonts::new());
+    let tabs = three_tabs();
+    chrome.show(&at_rest(&tabs)).unwrap();
+    let mut canvas = Canvas::new(2400, (HEIGHT * 2.0) as u32);
+    chrome.draw(&mut canvas, &mut fonts, false, 2.0);
+    assert_eq!(chrome.control_at(&mut fonts, (25.0, 62.0)), Some(Control::Back));
+    assert_eq!(chrome.control_at(&mut fonts, (600.0, 62.0)), Some(Control::Address));
+    let (_, left, right) = chrome.tab_spans()[0];
+    assert!(right - left > 200.0 && right < 600.0, "in the window's pixels: {left}..{right}");
 }

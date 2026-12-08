@@ -103,15 +103,15 @@ impl Popup {
     /// lays out to.
     pub fn size(&mut self, fonts: &mut Fonts, dark: bool) -> (f32, f32) {
         let mut scratch = Canvas::new(WIDTH as u32, MOST_HEIGHT);
-        self.view.draw(&mut scratch, fonts, dark);
+        self.view.draw(&mut scratch, fonts, dark, 1.0);
         let root = self.view.document.query_all(page::dom::ROOT, ".popup").first().copied();
         let height =
             root.and_then(|root| self.view.on_screen(root)).map_or(0.0, |rect| rect.height);
         (WIDTH, height.ceil().max(1.0))
     }
 
-    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool) {
-        self.view.draw(canvas, fonts, dark);
+    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool, scale: f32) {
+        self.view.draw(canvas, fonts, dark, scale);
     }
 
     /// What a click at a place does, by the last drawing.
@@ -203,7 +203,7 @@ mod tests {
         let (width, height) = menu.size(&mut fonts, false);
         assert!(width > 0.0 && height > 250.0 && height < 500.0, "{height}");
         let mut canvas = Canvas::new(width as u32, height as u32);
-        menu.draw(&mut canvas, &mut fonts, false);
+        menu.draw(&mut canvas, &mut fonts, false, 1.0);
         assert_eq!(menu.item_at(&mut fonts, (100.0, 24.0)), Some(Item::Command(Command::NewTab)));
         assert_eq!(
             menu.item_at(&mut fonts, (100.0, height - 24.0)),
@@ -221,7 +221,7 @@ mod tests {
         );
         let (width, height) = list.size(&mut fonts, false);
         let mut canvas = Canvas::new(width as u32, height as u32);
-        list.draw(&mut canvas, &mut fonts, false);
+        list.draw(&mut canvas, &mut fonts, false, 1.0);
         let first = list.view.on_screen(list.rows[0].1).unwrap();
         let middle = (first.x + 60.0, first.y + first.height / 2.0);
         assert_eq!(list.item_at(&mut fonts, middle), Some(Item::Open(2)));

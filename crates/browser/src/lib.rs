@@ -6,6 +6,7 @@
 //! is told.
 
 pub mod address;
+pub mod apps;
 pub mod chrome;
 pub mod downloads;
 pub mod error_page;

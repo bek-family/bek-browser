@@ -117,7 +117,7 @@ impl Window {
         if let Some(shown) = self.tabs.get_mut(tab) {
             shown.address.clone_from(&uri);
         }
-        let mut effects = vec![Effect::Load { tab, uri }];
+        let mut effects = self.load_in(tab, &uri);
         effects.extend(self.leave_field());
         effects
     }

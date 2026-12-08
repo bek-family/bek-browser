@@ -5,18 +5,20 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::Instant;
 
 use browser::input::Cursor;
 use browser::tabs::TabId;
 use browser::window_buttons::WindowButton;
 use browser::{Effect, Event, Way, Window};
-use gtk::gio;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use webkit::prelude::*;
 
 use crate::questions::Question;
-use crate::{pages, popup, questions, shot};
+use crate::{apps, pages, popup, questions, shot};
 
 /// The core window and the widgets that show it.
 pub struct Shell {
@@ -27,6 +29,10 @@ pub struct Shell {
     /// The pages, one shown at a time; the others live on behind it.
     pub stack: gtk::Stack,
     pub pages: RefCell<HashMap<TabId, webkit::WebView>>,
+    /// The surfaces of the tabs that show apps.
+    pub apps: RefCell<HashMap<TabId, gtk::DrawingArea>>,
+    /// The timer for the frame the app in front asked for.
+    pub timer: RefCell<Option<glib::SourceId>>,
     /// A page WebKit made for a page's new window, until the core says
     /// which tab it is ([`Effect::Adopt`]).
     pub adopting: RefCell<Option<webkit::WebView>>,
@@ -72,6 +78,12 @@ impl Shell {
         self.pages.borrow().get(&tab).cloned()
     }
 
+    /// What shows `tab`: its web page, or its app's surface.
+    pub fn widget(&self, tab: TabId) -> Option<gtk::Widget> {
+        let page = self.page(tab).map(Cast::upcast);
+        page.or_else(|| self.apps.borrow().get(&tab).map(|area| area.clone().upcast()))
+    }
+
     /// The tab whose page `page` is.
     pub fn tab_of(&self, page: &webkit::WebView) -> Option<TabId> {
         self.pages.borrow().iter().find(|(_, shown)| *shown == page).map(|(tab, _)| *tab)
@@ -86,7 +98,7 @@ impl Shell {
 
     /// The widgets made to follow the core: the bar as tall as it is and
     /// drawn again when it changed, the popup as large as its page.
-    fn follow(&self) {
+    fn follow(self: &Rc<Self>) {
         let mut core = self.core.borrow_mut();
         let height = core.bar_height().ceil() as i32;
         if self.bar.content_height() != height {
@@ -103,18 +115,54 @@ impl Shell {
         if core.take_popup_redraw() {
             self.popup.queue_draw();
         }
+        if let Some(tab) = core.take_app_redraw()
+            && let Some(area) = self.apps.borrow().get(&tab)
+        {
+            area.queue_draw();
+        }
+        let wake = core.next_wake();
+        drop(core);
+        self.wake_at(wake);
+    }
+
+    /// A tick sent to the core at `wake`, the frame the app in front asked
+    /// for; the one asked before given up.
+    fn wake_at(self: &Rc<Self>, wake: Option<Instant>) {
+        if let Some(timer) = self.timer.borrow_mut().take() {
+            timer.remove();
+        }
+        let Some(wake) = wake else {
+            return;
+        };
+        let told = Rc::downgrade(self);
+        let timer = glib::timeout_add_local_once(
+            wake.saturating_duration_since(Instant::now()),
+            move || {
+                if let Some(shell) = told.upgrade() {
+                    shell.timer.borrow_mut().take();
+                    shell.send(Event::Tick);
+                }
+            },
+        );
+        self.timer.replace(Some(timer));
     }
 
     fn carry_out(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Open { tab, uri } => pages::open(self, tab, &uri),
+            Effect::OpenApp(tab) => apps::open(self, tab),
             Effect::Adopt(tab) => pages::adopt(self, tab),
             Effect::Load { tab, uri } => self.with_page(tab, |page| page.load_uri(&uri)),
-            Effect::Show(tab) => self.with_page(tab, |page| self.stack.set_visible_child(page)),
+            Effect::Show(tab) => {
+                if let Some(widget) = self.widget(tab) {
+                    self.stack.set_visible_child(&widget);
+                }
+            }
             Effect::Close(tab) => {
-                let page = self.pages.borrow_mut().remove(&tab);
-                if let Some(page) = page {
-                    self.stack.remove(&page);
+                let page = self.pages.borrow_mut().remove(&tab).map(Cast::upcast::<gtk::Widget>);
+                let app = self.apps.borrow_mut().remove(&tab).map(Cast::upcast);
+                for widget in [page, app].into_iter().flatten() {
+                    self.stack.remove(&widget);
                 }
             }
             Effect::Go { tab, way } => self.with_page(tab, |page| go(page, way)),
@@ -138,9 +186,11 @@ impl Shell {
             Effect::FocusBar => {
                 self.bar.grab_focus();
             }
-            Effect::FocusPage(tab) => self.with_page(tab, |page| {
-                page.grab_focus();
-            }),
+            Effect::FocusPage(tab) => {
+                if let Some(widget) = self.widget(tab) {
+                    widget.grab_focus();
+                }
+            }
             Effect::Copy(text) => self.bar.clipboard().set_text(&text),
             Effect::Paste => self.paste(),
             Effect::Answer { id, allow } => questions::answer(self, id, allow),
@@ -179,7 +229,7 @@ impl Shell {
     /// folder.
     fn launch(&self, path: &Path, folder: bool) {
         let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
-        let done = |result: Result<(), gtk::glib::Error>| {
+        let done = |result: Result<(), glib::Error>| {
             if let Err(error) = result {
                 eprintln!("bek-browser: {error}");
             }
@@ -217,4 +267,33 @@ fn cursor_name(cursor: Cursor) -> &'static str {
         Cursor::Pointer => "pointer",
         Cursor::Text => "text",
     }
+}
+
+thread_local! {
+    /// The shells of the windows open: what a waker from another thread
+    /// ticks, on the thread GTK runs on.
+    static SHELLS: RefCell<Vec<Weak<Shell>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `shell` woken with the others when an app's work on another thread is
+/// done.
+pub fn register(shell: &Rc<Shell>) {
+    SHELLS.with_borrow_mut(|shells| {
+        shells.retain(|kept| kept.strong_count() > 0);
+        shells.push(Rc::downgrade(shell));
+    });
+}
+
+/// What wakes the windows from another thread: a tick sent to each, on
+/// GTK's thread.
+pub fn waker() -> browser::apps::Waker {
+    Arc::new(|| {
+        glib::MainContext::default().invoke(|| {
+            let shells: Vec<Rc<Shell>> =
+                SHELLS.with_borrow(|shells| shells.iter().filter_map(Weak::upgrade).collect());
+            for shell in shells {
+                shell.send(Event::Tick);
+            }
+        });
+    })
 }

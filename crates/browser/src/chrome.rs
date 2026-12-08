@@ -179,11 +179,11 @@ impl Chrome {
 
     /// The bar drawn over the whole of `canvas`, in the dark theme or not;
     /// a field's text moved along to keep its caret in view.
-    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool) {
-        self.view.draw(canvas, fonts, dark);
+    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool, scale: f32) {
+        self.view.draw(canvas, fonts, dark, scale);
         let moved = self.address.follow_caret(&mut self.view);
         if self.rows.follow_caret(&mut self.view) || moved {
-            self.view.draw(canvas, fonts, dark);
+            self.view.draw(canvas, fonts, dark, scale);
         }
     }
 
@@ -221,10 +221,10 @@ impl Chrome {
             Control::Downloads => self.parts.downloads,
             _ => return None,
         };
-        let size = self.view.viewport.rect;
+        let (size, scale) = (self.view.viewport.rect, self.view.viewport.scale);
         if (size.width >= 1.0) && self.view.on_screen(node).is_none_or(|rect| rect.width < 1.0) {
-            let mut scratch = Canvas::new(size.width as u32, self.height() as u32);
-            self.view.draw(&mut scratch, fonts, self.view.viewport.dark);
+            let mut scratch = Canvas::new(size.width as u32, (self.height() * scale) as u32);
+            self.view.draw(&mut scratch, fonts, self.view.viewport.dark, scale);
         }
         self.view.on_screen(node).filter(|rect| rect.width >= 1.0)
     }

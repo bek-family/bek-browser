@@ -1,6 +1,7 @@
 //! The browser on Linux: a GTK 4 application whose windows hold the bar,
 //! drawn by Bek's engine, over WebKitGTK's pages, one a tab.
 
+mod apps;
 mod downloads;
 mod input;
 mod pages;

@@ -50,7 +50,7 @@ impl View {
         document.set_markup(ROOT, markup)?.map_err(Error::Markup)?;
         document.add_stylesheet(TOKENS)?;
         document.add_stylesheet(style)?;
-        let viewport = Viewport { rect: Rect::new(0.0, 0.0, 0.0, 0.0), dark: false };
+        let viewport = Viewport::new(Rect::new(0.0, 0.0, 0.0, 0.0), false);
         Ok(Self { document, images: Images::default(), viewport })
     }
 
@@ -74,17 +74,19 @@ impl View {
     }
 
     /// The page drawn over the whole of `canvas`, transparent where it
-    /// paints nothing.
-    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool) {
+    /// paints nothing, `scale` of the canvas's pixels a pixel of the
+    /// page's (and of the places this view is asked about).
+    pub fn draw(&mut self, canvas: &mut Canvas, fonts: &mut Fonts, dark: bool, scale: f32) {
         let rect = Rect::new(0.0, 0.0, canvas.width() as f32, canvas.height() as f32);
-        self.viewport = Viewport { rect, dark };
+        self.viewport = Viewport { scale, ..Viewport::new(rect, dark) };
         canvas.clear(Color::TRANSPARENT);
         page::draw(&mut self.document, self.viewport, canvas, fonts, &self.images);
     }
 
     /// The element at a place, by the last drawing.
     pub fn element_at(&mut self, fonts: &mut Fonts, at: (f32, f32)) -> Option<NodeId> {
-        page::element_at(&mut self.document, self.viewport, fonts, at)
+        let scale = self.viewport.scale;
+        page::element_at(&mut self.document, self.viewport, fonts, (at.0 * scale, at.1 * scale))
     }
 
     /// The control at a place: the nearest element there, or around it,
@@ -120,10 +122,12 @@ impl View {
         self.document.pressed = at.and_then(|at| self.element_at(fonts, at));
     }
 
-    /// Where `node` is drawn, by the last drawing.
+    /// Where `node` is drawn, by the last drawing, in the page's pixels.
     #[must_use]
     pub fn on_screen(&self, node: NodeId) -> Option<Rect> {
-        page::on_screen(&self.document, node, self.viewport)
+        let shown = page::on_screen(&self.document, node, self.viewport)?;
+        let scale = self.viewport.scale;
+        Some(Rect::new(shown.x / scale, shown.y / scale, shown.width / scale, shown.height / scale))
     }
 
     /// `node`'s text made `text`, left as it is when it already is: a text

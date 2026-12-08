@@ -1,0 +1,11 @@
+/* What an app's tab shows until its page comes: that it is opening, or
+   why it could not be opened. */
+
+.status {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  min-height: 100vh; padding: 120px 24px 24px; box-sizing: border-box;
+  background: var(--ground); color: var(--on-bar);
+}
+.sign { font-size: 44px; color: var(--accent); }
+.title { font-size: 18px; font-weight: 600; }
+.detail { font-size: 13px; color: var(--on-bar-muted); text-align: center; max-width: 440px; }

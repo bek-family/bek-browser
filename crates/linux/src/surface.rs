@@ -8,8 +8,9 @@ use gtk::cairo;
 use gtk::prelude::*;
 use render::Canvas;
 
-/// What draws a surface's canvas, at the canvas's own size.
-pub type Paint = Box<dyn FnMut(&mut Canvas)>;
+/// What draws a surface's canvas, at the canvas's own size, `scale` of
+/// its pixels a pixel of the window's.
+pub type Paint = Box<dyn FnMut(&mut Canvas, f32)>;
 
 /// A widget `height` pixels high, or as high as it is given for `None`.
 pub fn new(height: Option<i32>) -> gtk::DrawingArea {
@@ -24,14 +25,16 @@ pub fn new(height: Option<i32>) -> gtk::DrawingArea {
 pub fn paint(area: &gtk::DrawingArea, paint: Paint) {
     let paint = Rc::new(RefCell::new(paint));
     let canvas: RefCell<Option<Canvas>> = RefCell::new(None);
-    area.set_draw_func(move |_, context, width, height| {
+    area.set_draw_func(move |area, context, width, height| {
         if width <= 0 || height <= 0 {
             return;
         }
+        let scale = scale_of(area);
+        let device = |side: i32| (f64::from(side) * scale).ceil() as u32;
         let mut kept = canvas.borrow_mut();
-        let canvas = sized(&mut kept, width as u32, height as u32);
-        (paint.borrow_mut())(canvas);
-        if let Err(error) = show(context, canvas) {
+        let canvas = sized(&mut kept, device(width), device(height));
+        (paint.borrow_mut())(canvas, scale as f32);
+        if let Err(error) = show(context, canvas, scale) {
             eprintln!("bek-browser: a surface was not shown: {error}");
         }
     });
@@ -47,9 +50,18 @@ fn sized(kept: &mut Option<Canvas>, width: u32, height: u32) -> &mut Canvas {
     kept.as_mut().expect("a canvas was just kept")
 }
 
-/// The canvas painted where `context` draws.
-fn show(context: &cairo::Context, canvas: &Canvas) -> Result<(), cairo::Error> {
+/// How many of the screen's pixels a pixel of the window's is where
+/// `area` is shown: 1, 2 on a high-density screen, or a fraction between.
+fn scale_of(area: &gtk::DrawingArea) -> f64 {
+    let surface = area.native().and_then(|native| native.surface());
+    surface.map_or_else(|| f64::from(area.scale_factor()), |surface| surface.scale()).max(1.0)
+}
+
+/// The canvas painted where `context` draws, `scale` of its pixels one of
+/// the context's.
+fn show(context: &cairo::Context, canvas: &Canvas, scale: f64) -> Result<(), cairo::Error> {
     let image = image(canvas)?;
+    image.set_device_scale(scale, scale);
     context.set_source_surface(&image, 0.0, 0.0)?;
     context.paint()
 }

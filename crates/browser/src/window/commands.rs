@@ -85,6 +85,7 @@ impl Window {
     /// its last tab.
     pub(super) fn close_tab(&mut self, id: TabId) -> Vec<Effect> {
         let was_front = self.tabs.current().id == id;
+        self.apps.remove(&id);
         let mut effects: Vec<Effect> = self
             .prompts
             .forget(id)
@@ -104,7 +105,10 @@ impl Window {
     }
 
     /// The page in front sent `way`, if it can go there.
-    pub(super) fn go(&self, way: Way) -> Vec<Effect> {
+    pub(super) fn go(&mut self, way: Way) -> Vec<Effect> {
+        if self.go_app(way) {
+            return Vec::new();
+        }
         let tab = self.tabs.current();
         let can = match way {
             Way::Back => tab.history.back,
@@ -119,6 +123,10 @@ impl Window {
         let id = self.tabs.current().id;
         if let Some(tab) = self.tabs.get_mut(id) {
             tab.zoom = percent;
+        }
+        if let Some(app) = self.apps.get_mut(&id) {
+            app.touch();
+            return Vec::new();
         }
         vec![Effect::Zoom { tab: id, percent }]
     }

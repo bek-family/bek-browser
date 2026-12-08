@@ -31,9 +31,11 @@ pub fn open(
     options: &Options,
     failure: Rc<Cell<bool>>,
 ) -> Result<Rc<Shell>, Error> {
-    let core = Window::new(&options.addresses)?;
+    let mut core = Window::new(&options.addresses)?;
+    core.set_waker(crate::shell::waker());
     let shot = options.shot.clone().map(|path| shot::Shot::new(path, failure));
     let shell = Rc::new(shell(application, core, shot));
+    crate::shell::register(&shell);
     paint_bar(&shell);
     input::listen(&shell);
     popup::listen(&shell);
@@ -76,6 +78,8 @@ fn shell(application: &gtk::Application, core: Window, shot: Option<Rc<shot::Sho
         bar,
         stack,
         pages: RefCell::new(HashMap::new()),
+        apps: RefCell::new(HashMap::new()),
+        timer: RefCell::new(None),
         adopting: RefCell::new(None),
         popover,
         popup,
@@ -94,12 +98,12 @@ fn paint_bar(shell: &Rc<Shell>) {
     let told = Rc::downgrade(shell);
     surface::paint(
         &shell.bar,
-        Box::new(move |canvas| {
+        Box::new(move |canvas, scale| {
             let Some(shell) = told.upgrade() else {
                 return;
             };
             let mut core = shell.core.borrow_mut();
-            core.draw(canvas, shell.dark.get());
+            core.draw(canvas, shell.dark.get(), scale);
             if let Some(caret) = core.caret_area() {
                 let area = gdk::Rectangle::new(
                     caret.x as i32,
@@ -135,6 +139,23 @@ fn follow_window(shell: &Rc<Shell>) {
     };
     layout(&settings);
     settings.connect_gtk_decoration_layout_notify(layout);
+    let told = Rc::downgrade(shell);
+    let text = move |settings: &gtk::Settings| {
+        if let Some(shell) = told.upgrade() {
+            shell.send(Event::TextScale(text_scale(settings.gtk_xft_dpi())));
+        }
+    };
+    text(&settings);
+    settings.connect_gtk_xft_dpi_notify(text);
+}
+
+/// How much larger than 96 dots an inch the desktop draws text: its text
+/// scaling, from Xft's DPI in 1024ths (-1, or nothing sensible: 1).
+fn text_scale(xft_dpi: i32) -> f32 {
+    /// What Xft's DPI is at a text scaling of 1: 96 dots, in 1024ths.
+    const NORMAL: f32 = 96.0 * 1024.0;
+    let scale = xft_dpi as f32 / NORMAL;
+    if (0.5..=4.0).contains(&scale) { scale } else { 1.0 }
 }
 
 /// The bar drawn again in the theme the desktop (or `--theme`) says.

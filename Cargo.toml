@@ -13,8 +13,13 @@ publish = false
 [workspace.dependencies]
 # Bek's own engine, as the phone draws with it: the element tree (bek-dom,
 # through `page`), its painter and the canvas.
-page = { package = "bek-page", git = "https://github.com/bek-family/bek-sdk", rev = "4c35564126d2f063d6fdd706016553972cd6f51a" }
-render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk", rev = "4c35564126d2f063d6fdd706016553972cd6f51a" }
+page = { package = "bek-page", git = "https://github.com/bek-family/bek-sdk", rev = "d9bea9af275fb8a32a6b7026d627a1fff9911077" }
+render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk", rev = "d9bea9af275fb8a32a6b7026d627a1fff9911077" }
+# Bek apps: wasmtime and the phone's world, as the phone runs them.
+apphost = { package = "bek-apphost", git = "https://github.com/bek-family/bek-sdk", rev = "d9bea9af275fb8a32a6b7026d627a1fff9911077" }
+# An app's component fetched over the network; the desktop's time zone.
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
+jiff = "0.2.46"
 # Linux: the window, and WebKit for the web.
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_20"] }
 webkit = { package = "webkit6", version = "0.6.1", features = ["v2_50"] }
