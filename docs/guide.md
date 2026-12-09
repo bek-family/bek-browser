@@ -96,6 +96,13 @@ pick, as many as you like, copied into it: Music's **Add songs**, Files'
 **Add files** in a folder (and **Save a copy** on a file). Nothing else of
 your computer reaches it.
 
+Apps play songs and videos as a phone does: one song at a time for all of
+them (Music, a song opened in Files), on while its tab is behind, stopped
+when its tab closes or goes elsewhere; a video in the app's page (Photos),
+with its sound. They play through GStreamer, as WebKitGTK plays the web's:
+the `.deb` brings its plugins (MP3, MP4 and the common codecs), a Flatpak
+has them in its runtime.
+
 Back (←, Alt+Left) goes back within an app first — out of a folder, a
 player, a dialog — and then to the page the tab showed before it: the
 start page, or a site; Forward comes to it again.

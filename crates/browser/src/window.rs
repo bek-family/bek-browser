@@ -9,6 +9,7 @@ mod events;
 mod find;
 mod keyboard;
 mod launchers;
+mod media;
 mod pages;
 mod pointer;
 mod popups;
@@ -115,6 +116,8 @@ pub struct Window {
     popup: Option<Popup>,
     /// The tabs that show apps, and the apps.
     apps: HashMap<TabId, AppTab>,
+    /// Which app plays the song, which play videos.
+    media: media::Media,
     /// The tabs that show the start page, and the page.
     starts: HashSet<TabId>,
     start_page: StartPage,
@@ -225,6 +228,7 @@ impl Window {
             selected: None,
             popup: None,
             apps: HashMap::new(),
+            media: media::Media::default(),
             starts: HashSet::new(),
             start_page: StartPage::new(language)?,
             settings_tabs: HashSet::new(),
@@ -273,6 +277,7 @@ impl Window {
         );
         let serial = self.profile.borrow().serial();
         let mut outcome = self.dispatch(event);
+        outcome.effects.extend(self.media.take_silenced());
         self.loading_again(&outcome.effects);
         if self.profile.borrow().serial() != serial {
             outcome.effects.push(Effect::Shared);
@@ -476,6 +481,9 @@ impl Window {
             Event::Tick => self.tick(),
             Event::App { tab, input } => self.app_input(tab, input),
             Event::Picked { tab, id, picked } => self.picked(tab, id, picked),
+            event @ (Event::Audio(_) | Event::VideoFrame { .. } | Event::VideoEnded(_)) => {
+                self.media_said(event)
+            }
             event @ (Event::TextScale(_) | Event::Maximized(_) | Event::WindowButtons(_)) => {
                 self.desktop_said(event);
                 Outcome::default()

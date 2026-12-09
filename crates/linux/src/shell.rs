@@ -18,11 +18,14 @@ use gtk::{gio, glib};
 use webkit::prelude::*;
 
 use crate::questions::Question;
-use crate::{apps, pages, picker, popup, questions, settings, shot};
+use crate::{apps, media, pages, picker, popup, questions, settings, shot};
 
 /// The core window and the widgets that show it.
 pub struct Shell {
     pub core: RefCell<Window>,
+    /// Its number among the windows, which its apps' songs and videos are
+    /// owned by.
+    pub key: u64,
     pub window: gtk::ApplicationWindow,
     /// The bar: the strip of tabs and the toolbar, which Bek's engine draws.
     pub bar: gtk::DrawingArea,
@@ -223,8 +226,43 @@ impl Shell {
             Effect::LaunchApp(target) => crate::launch(&["--app", &target]),
             Effect::Pick { tab, ask } => self.pick(tab, ask),
             Effect::Cursor(cursor) => self.bar.set_cursor_from_name(Some(cursor_name(cursor))),
+            other => self.carry_out_media(other),
+        }
+    }
+
+    /// What an app asked of the sound and of its video, played.
+    fn carry_out_media(self: &Rc<Self>, effect: Effect) {
+        match effect {
+            Effect::Audio { tab, ask } => media::audio((self.key, tab.0), ask),
+            Effect::Video { tab, ask } => {
+                let told = Rc::downgrade(self);
+                let seen = move |seen| {
+                    let Some(shell) = told.upgrade() else {
+                        return;
+                    };
+                    shell.send(match seen {
+                        media::Seen::Frame { width, height, rgba } => {
+                            Event::VideoFrame { tab, width, height, rgba }
+                        }
+                        media::Seen::Ended => Event::VideoEnded(tab),
+                    });
+                };
+                media::video((self.key, tab.0), ask, Rc::new(seen));
+            }
             _ => {}
         }
+    }
+
+    /// Told what plays, as long as it is open.
+    pub fn hear(self: &Rc<Self>) {
+        let told = Rc::downgrade(self);
+        media::listen(Box::new(move |view| {
+            let Some(shell) = told.upgrade() else {
+                return false;
+            };
+            shell.send(Event::Audio(view.clone()));
+            true
+        }));
     }
 
     /// The desktop's file dialog shown for the app in `tab`, what became
@@ -341,5 +379,9 @@ fn tick_all() {
 /// What wakes the windows from another thread: a tick sent to each, on
 /// GTK's thread.
 pub fn waker() -> browser::apps::Waker {
-    Arc::new(|| glib::MainContext::default().invoke(tick_all))
+    // Not at idle's priority: an app that plays a video keeps the window
+    // busy, and idle would never come.
+    Arc::new(|| {
+        glib::MainContext::default().invoke_with_priority(glib::Priority::DEFAULT, tick_all);
+    })
 }

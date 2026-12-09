@@ -739,3 +739,35 @@ fn a_sites_own_history_goes_first_and_a_site_typed_over_a_site_keeps_it() {
     window.command(Command::Back);
     assert_eq!(window.tabs().current().address, address::START);
 }
+
+#[test]
+fn a_tab_whose_app_plays_the_song_is_silenced_when_it_closes_and_an_end_forgets_it() {
+    use crate::apps::{AudioAsk, AudioView, VideoAsk};
+    let mut window = window(Some("bek://nowhere"));
+    shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);
+    window.media.sounding = Some(TabId(1));
+    let ended = window.handle(Event::Audio(AudioView::default()));
+    assert_eq!(ended.effects, []);
+    assert_eq!(window.media.sounding, None, "the song ended: no app plays it");
+    window.media.sounding = Some(TabId(1));
+    window.handle(Event::Audio(AudioView {
+        playing: Some("Music/a.mp3".into()),
+        ..AudioView::default()
+    }));
+    assert_eq!(window.media.sounding, Some(TabId(1)));
+    window.handle(Event::VideoEnded(TabId(1)));
+    let shown = window.command(Command::TabAt(0));
+    assert!(shown.contains(&Effect::Show(TabId(1))), "{shown:?}");
+    let closed =
+        window.handle(Event::Shortcut { key: Key::Character('w'), modifiers: Modifiers::CONTROL });
+    assert!(
+        closed.effects.contains(&Effect::Audio { tab: TabId(1), ask: AudioAsk::Stop }),
+        "{closed:?}"
+    );
+    assert!(
+        !closed
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Video { ask: VideoAsk::Stop, .. }))
+    );
+}

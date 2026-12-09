@@ -22,6 +22,9 @@ use crate::{Options, Theme, apps, input, surface, theme};
 /// the phone's, and a laptop's screen high.
 const DEFAULT_WIDTH: i32 = 600;
 const DEFAULT_HEIGHT: i32 = 860;
+/// Who its app's song and video are owned by: the window, alone in its
+/// program.
+const OWNER: crate::media::Owner = (0, 0);
 /// The smallest the window goes.
 const MIN_WIDTH: i32 = 360;
 const MIN_HEIGHT: i32 = 400;
@@ -96,6 +99,15 @@ fn open(application: &gtk::Application, target: &str, told: Theme) {
     apps::listen(&shell.area, &sink);
     shortcuts(&shell);
     follow_desktop(&shell);
+    let told = Rc::downgrade(&shell);
+    crate::media::listen(Box::new(move |view| {
+        let Some(shell) = told.upgrade() else {
+            return false;
+        };
+        shell.core.borrow_mut().set_audio(view.clone());
+        shell.follow(Vec::new());
+        true
+    }));
     shell.window.present();
     shell.area.grab_focus();
     shell.follow(Vec::new());
@@ -145,6 +157,7 @@ impl AppShell {
         for address in asked {
             crate::launch(&[&address]);
         }
+        self.play();
         let picks = self.core.borrow_mut().take_pick_asks();
         for ask in picks {
             let told = Rc::downgrade(self);
@@ -170,6 +183,31 @@ impl AppShell {
             self.area.queue_draw();
         }
         self.wake_at(wake);
+    }
+
+    /// What the app asked of the sound and of its video, played; what
+    /// plays, and its video's frames, handed back to it.
+    fn play(self: &Rc<Self>) {
+        let (sounds, films) = self.core.borrow_mut().take_media_asks();
+        for ask in sounds {
+            crate::media::audio(OWNER, ask);
+        }
+        for ask in films {
+            let told = Rc::downgrade(self);
+            let seen = move |seen| {
+                let Some(shell) = told.upgrade() else {
+                    return;
+                };
+                match seen {
+                    crate::media::Seen::Frame { width, height, rgba } => {
+                        shell.core.borrow_mut().put_video_frame(width, height, rgba);
+                    }
+                    crate::media::Seen::Ended => shell.core.borrow_mut().video_ended(),
+                }
+                shell.follow(Vec::new());
+            };
+            crate::media::video(OWNER, ask, Rc::new(seen));
+        }
     }
 
     /// A tick at `wake`, the frame the app asked for; the one asked before
@@ -258,7 +296,7 @@ fn follow_desktop(shell: &Rc<AppShell>) {
 /// What wakes the window from another thread: a tick, on GTK's thread.
 fn waker() -> browser::apps::Waker {
     Arc::new(|| {
-        glib::MainContext::default().invoke(|| {
+        glib::MainContext::default().invoke_with_priority(glib::Priority::DEFAULT, || {
             if let Some(shell) = OPEN.with_borrow(Clone::clone) {
                 shell.tick();
             }

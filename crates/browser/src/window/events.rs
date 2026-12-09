@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use render::Rect;
 
-use apphost::{PickAsk, Picked};
+use apphost::{AudioAsk, AudioView, PickAsk, Picked, VideoAsk};
 
 use crate::apps::AppInput;
 use crate::downloads;
@@ -48,6 +48,13 @@ pub enum Event {
     /// What became of the file picker the app in a tab asked for
     /// ([`Effect::Pick`]).
     Picked { tab: TabId, id: u32, picked: Picked },
+    /// What plays now, for the apps to follow ([`Effect::Audio`]).
+    Audio(AudioView),
+    /// A frame of the video the app in a tab plays ([`Effect::Video`]),
+    /// `width` by `height`, straight RGBA.
+    VideoFrame { tab: TabId, width: u32, height: u32, rgba: Vec<u8> },
+    /// The video the app in a tab played ended, or could not play.
+    VideoEnded(TabId),
     /// How much larger than their CSS says the desktop draws text: its
     /// text scaling, 1 by default.
     TextScale(f32),
@@ -224,6 +231,20 @@ pub enum Effect {
     Pick {
         tab: TabId,
         ask: PickAsk,
+    },
+    /// What the app in a tab asked of the sound, which plays one song at
+    /// a time for all of them (its path is in the shared files:
+    /// [`crate::apps::shared_file`]); what plays comes back as
+    /// [`Event::Audio`].
+    Audio {
+        tab: TabId,
+        ask: AudioAsk,
+    },
+    /// What the app in a tab asked of its video: its frames come back as
+    /// [`Event::VideoFrame`], its end as [`Event::VideoEnded`].
+    Video {
+        tab: TabId,
+        ask: VideoAsk,
     },
     /// The mouse pointer's look over the bar.
     Cursor(Cursor),

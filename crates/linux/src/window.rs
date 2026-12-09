@@ -68,6 +68,7 @@ fn run(
         crate::follow_downloads(session, &shell);
     }
     crate::shell::register(&shell);
+    shell.hear();
     paint_bar(&shell);
     input::listen(&shell);
     popup::listen(&shell);
@@ -84,6 +85,9 @@ fn run(
     shell.window.present();
     shell
 }
+
+/// The windows' numbers, the next one's.
+static WINDOWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// The window's widgets, around the core: the bar as its title bar, the
 /// pages' stack below, the popup hanging from the bar.
@@ -107,6 +111,7 @@ fn shell(application: &gtk::Application, core: Window, shot: Option<Rc<shot::Sho
     let (popover, popup) = popup::new(&bar);
     Shell {
         core: RefCell::new(core),
+        key: WINDOWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         window,
         bar,
         stack,

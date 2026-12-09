@@ -15,11 +15,11 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
 use apphost::{App, Manifest};
-pub use apphost::{MAX_PICKED, PickAsk, Picked, copy_into};
+pub use apphost::{AudioAsk, AudioView, MAX_PICKED, PickAsk, Picked, VideoAsk, copy_into};
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
-pub use self::desk::{cache_folder, data_folder, locale};
+pub use self::desk::{cache_folder, data_folder, locale, shared_file};
 pub(crate) use self::desk::{home, xdg};
 pub use self::input::AppInput;
 use self::load::Loaded;
@@ -75,6 +75,8 @@ pub struct AppTab {
     /// Where its data is kept in place of the browser's data folder: a
     /// private window's, gone with it.
     data: Option<PathBuf>,
+    /// What it was last told plays.
+    heard: AudioView,
 }
 
 /// A private window's apps' data: a folder of its own, removed when the
@@ -172,6 +174,7 @@ impl AppTab {
             waker,
             allowed,
             data: None,
+            heard: AudioView::default(),
         }
     }
 
@@ -358,6 +361,46 @@ impl AppTab {
     pub fn answer_pick(&mut self, id: u32, picked: Picked) {
         if let State::Running(app) = &mut self.state {
             app.answer_pick(id, picked);
+        }
+    }
+
+    /// What the app asked of the sound, and of its video, since it was
+    /// last asked: for the platform's window to play.
+    pub fn take_media_asks(&mut self) -> (Vec<AudioAsk>, Vec<VideoAsk>) {
+        match &mut self.state {
+            State::Running(app) => (app.take_audio_asks(), app.take_video_asks()),
+            _ => (Vec::new(), Vec::new()),
+        }
+    }
+
+    /// What plays now, for the app's `audio` to read; an update asked for
+    /// when a song began, paused, went on or ended, for it to follow.
+    pub fn set_audio(&mut self, view: AudioView) {
+        let State::Running(app) = &mut self.state else {
+            return;
+        };
+        let changed = (&view.playing, view.paused) != (&self.heard.playing, self.heard.paused);
+        app.set_audio(view.clone());
+        self.heard = view;
+        if changed {
+            app.refresh();
+        }
+    }
+
+    /// A frame of the app's video, `width` by `height`, straight RGBA.
+    pub fn put_video_frame(&mut self, width: u32, height: u32, rgba: Vec<u8>) {
+        if let State::Running(app) = &mut self.state
+            && app.put_video_frame(width, height, rgba)
+        {
+            self.redraw = true;
+        }
+    }
+
+    /// The app's video ended, or could not play: its last frame stays.
+    pub fn video_ended(&mut self) {
+        if let State::Running(app) = &mut self.state {
+            app.video_ended();
+            app.refresh();
         }
     }
 

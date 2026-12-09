@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use apphost::{PickAsk, Picked};
+use apphost::{AudioAsk, AudioView, PickAsk, Picked, VideoAsk};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -117,6 +117,27 @@ impl AppWindow {
     /// update.
     pub fn answer_pick(&mut self, id: u32, picked: Picked) {
         self.app.answer_pick(id, picked);
+    }
+
+    /// What the app asked of the sound, and of its video, since it was
+    /// last asked: for the platform's window to play.
+    pub fn take_media_asks(&mut self) -> (Vec<AudioAsk>, Vec<VideoAsk>) {
+        self.app.take_media_asks()
+    }
+
+    /// What plays now, for the app to follow.
+    pub fn set_audio(&mut self, view: AudioView) {
+        self.app.set_audio(view);
+    }
+
+    /// A frame of the app's video, `width` by `height`, straight RGBA.
+    pub fn put_video_frame(&mut self, width: u32, height: u32, rgba: Vec<u8>) {
+        self.app.put_video_frame(width, height, rgba);
+    }
+
+    /// The app's video ended, or could not play.
+    pub fn video_ended(&mut self) {
+        self.app.video_ended();
     }
 
     /// When the app wants its next frame, if it does.

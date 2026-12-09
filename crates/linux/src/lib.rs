@@ -6,6 +6,7 @@ mod app_window;
 mod apps;
 mod downloads;
 mod input;
+mod media;
 mod options;
 mod pages;
 mod picker;
@@ -261,12 +262,13 @@ fn follow_session(shells: &Shells) {
 /// `shell` kept in `shells` until its window closes.
 fn keep(shells: &Shells, shell: Rc<shell::Shell>) {
     let kept = Rc::downgrade(shells);
-    let window = shell.window.clone();
+    let (window, key) = (shell.window.clone(), shell.key);
     shells.borrow_mut().push(shell);
     window.connect_close_request(move |window| {
         if let Some(shells) = kept.upgrade() {
             shells.borrow_mut().retain(|shell| &shell.window != window);
         }
+        media::forget_window(key);
         glib::Propagation::Proceed
     });
 }

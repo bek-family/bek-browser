@@ -46,6 +46,13 @@ pub fn setup(
     }
 }
 
+/// The file of the shared files at `path` (`Music/song.mp3`), as an app
+/// names it.
+#[must_use]
+pub fn shared_file(path: &str) -> PathBuf {
+    data_folder().join("shared").join(path)
+}
+
 /// The files apps that need them share, with the folders a phone has.
 fn shared_folder() -> PathBuf {
     let shared = data_folder().join("shared");

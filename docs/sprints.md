@@ -373,6 +373,43 @@ sahifasi → ilova → ← start ("New tab") → → ilova.
 
 **Ochiq qolganlar:** yo'q.
 
+## B6.4 — Ilovalarda tovush va video; Photos'da picker
+
+Egasining xabari (2026-12-09, Music pleyeri skrinshoti bilan): "play
+ishlamadi, photos va boshqa ilovalarda ham fileni tuzat"; "video ham nega
+ishlamaydi?". Sabab: brauzer ilovalarning `audio` va `video` so'rovlarini
+umuman bajarmasdi (faqat telefon bajaradi) — ilova "o'ynayapti" deb
+turardi, hech narsa chalinmasdi.
+
+**Holati (2026-12-09): yopildi.** `crates/linux/src/media.rs`:
+GStreamer (gstreamer-rs 0.25; GTK'ning media moduli bu tizimda yo'q):
+tovush — bitta `playbin` hamma ilovalarga (telefondagidek bitta qo'shiq),
+nima chalinayotgani (`AudioView`: yo'li, pauza, o'rni, uzunligi) har
+250 ms va har o'zgarishda hamma oynalarga (`Event::Audio`); tugagach
+`playing` yo'q bo'ladi — Music keyingisiga o'tadi. Video — har ilovaga
+o'z `playbin`'i, `videoconvert ! videoscale` (≤ 960 px, RGBA) `appsink`'ka,
+oxirgi kadr GTK oqimiga (`Event::VideoFrame` → `put_video_frame`),
+tugashi `Event::VideoEnded`. Muhim: oqimlardan GTK'ka `invoke` idle
+ustuvorlikda edi — video o'ynaganda ilova doim kadr so'ragani uchun hech
+kelmasdi; endi `DEFAULT` (waker ham). Yadro: `Effect::Audio`/`Video`,
+`window/media.rs` (qo'shiq qaysi ilovaniki, qaysilar video o'ynaydi);
+ilova tabi yopilsa yoki boshqa sahifaga o'tsa uning qo'shig'i va videosi
+to'xtaydi; qo'shiq chalayotgan ilova orqadagi tabda ham uyg'onadi
+(keyingi qo'shiqqa o'tishi uchun). `--app` oynasida ham. `.deb`:
+`Recommends: gstreamer1.0-plugins-base, -good, -libav`; `cargo xtask try`
+`BEK_BROWSER_MUTE` bilan (fakesink, o'z tezligida — sinov ovoz
+chiqarmaydi). GStreamer dev fayllari `~/.local/bek-tools/gtkdev`'ga.
+Photos 0.2.0: "Add photos" (Pictures'ga), "Add videos" (Movies'ga), ko'rishda
+"Save a copy" (64 MB gacha; kattasiga "juda katta" deydi). Sinov: 118 + 6
+unit test; real oynada (Xvfb, ovozsiz): Music — qo'shiq chalinadi, tasma
+va vaqt yuradi, tugagach keyingisi, pleyerda 0:02/0:04, pauza vaqtni
+to'xtatadi, davom ettirish yuradi; `--app` oynasida ham; Files — Play →
+Stop → tugagach Play; Photos — mp4 (H.264) kadrlari yuradi, oxirida "Play
+again"; rasm qo'shildi (kichik rasmi bilan), nusxasi saqlandi (baytlari bir
+xil).
+
+**Ochiq qolganlar:** yo'q.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism

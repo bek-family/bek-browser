@@ -24,11 +24,14 @@ impl Window {
         self.waker = waker;
     }
 
-    /// When the tab in front wants its next frame, if it does: the
-    /// platform's window sends [`super::Event::Tick`] then.
+    /// When the tab in front, or the one whose app plays the song, wants
+    /// its next frame, if one does: the platform's window sends
+    /// [`super::Event::Tick`] then.
     #[must_use]
     pub fn next_wake(&self) -> Option<Instant> {
-        self.apps.get(&self.tabs.current().id).and_then(AppTab::next_frame)
+        let woken = [Some(self.tabs.current().id), self.media.sounding];
+        let frames = woken.into_iter().flatten().filter_map(|tab| self.apps.get(&tab));
+        frames.filter_map(AppTab::next_frame).min()
     }
 
     /// Whether the tab `tab` shows an app.
@@ -169,6 +172,7 @@ impl Window {
         app.input(input, &mut self.app_fonts);
         let mut effects = self.open_requests();
         effects.extend(self.pick_requests());
+        effects.extend(self.media_requests());
         Outcome::taken(effects)
     }
 
@@ -196,6 +200,9 @@ impl Window {
     /// `tab`'s page of the window's own forgotten: it shows another, or
     /// it closed.
     pub(super) fn forget_page(&mut self, tab: TabId) {
+        if self.apps.contains_key(&tab) {
+            self.media.silence(tab);
+        }
         self.apps.remove(&tab);
         self.starts.remove(&tab);
         self.settings_tabs.remove(&tab);
@@ -234,7 +241,8 @@ impl Window {
         let now = Instant::now();
         for (tab, app) in &mut self.apps {
             let started = app.poll();
-            if *tab == front && !started {
+            // The app that plays the song follows it from behind too.
+            if (*tab == front || self.media.sounding == Some(*tab)) && !started {
                 app.tick(now);
             }
         }
@@ -251,6 +259,7 @@ impl Window {
         let mut effects = self.pages_instead();
         effects.extend(self.open_requests());
         effects.extend(self.pick_requests());
+        effects.extend(self.media_requests());
         Outcome::taken(effects)
     }
 

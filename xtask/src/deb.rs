@@ -72,6 +72,11 @@ fn staged(program: &Path, stage: &Path) -> Result {
     if status.success() { Ok(()) } else { Err(format!("chmod: {status}").into()) }
 }
 
+/// What plays the apps' songs and videos, which `GStreamer` finds as it
+/// plays them: its elements (`playbin`, `videoconvert`, `appsink`), MP4,
+/// MP3 and the common codecs.
+const RECOMMENDS: &str = "gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav";
+
 fn control(version: &str, architecture: &str, depends: &str, size: &str) -> String {
     format!(
         "Package: bek-browser\n\
@@ -80,6 +85,7 @@ fn control(version: &str, architecture: &str, depends: &str, size: &str) -> Stri
          Maintainer: bek-family <bek-family@users.noreply.github.com>\n\
          Installed-Size: {size}\n\
          Depends: {depends}\n\
+         Recommends: {RECOMMENDS}\n\
          Section: web\n\
          Priority: optional\n\
          Homepage: https://github.com/bek-family/bek-browser\n\

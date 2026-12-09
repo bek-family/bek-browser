@@ -25,6 +25,11 @@ jiff = "0.2.46"
 # Linux: the window, and WebKit for the web.
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_20"] }
 webkit = { package = "webkit6", version = "0.6.1", features = ["v2_50"] }
+# Apps' songs and videos played (`audio`, `video`): GStreamer, which
+# WebKitGTK plays the web's with too.
+gst = { package = "gstreamer", version = "0.25.4" }
+gst-app = { package = "gstreamer-app", version = "0.25.2" }
+gst-video = { package = "gstreamer-video", version = "0.25.2" }
 # A signal as a GLib source: `--shots` saves the window on SIGUSR1.
 glib-unix = "0.22.8"
 thiserror = "2"

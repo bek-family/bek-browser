@@ -368,6 +368,8 @@ fn environment(
         ("XDG_CONFIG_HOME".to_owned(), path(out.join("config"))),
         ("XDG_CACHE_HOME".to_owned(), path(root().join("target/cache"))),
         ("BEK_BROWSER_UPDATES".to_owned(), updates),
+        // Songs and videos play at their pace, to no speaker.
+        ("BEK_BROWSER_MUTE".to_owned(), "1".to_owned()),
         ("PATH".to_owned(), programs),
     ];
     if let Some((named, _)) = served {
