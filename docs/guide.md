@@ -108,6 +108,18 @@ other time. A password it copies (Vault's) leaves the clipboard again after
 30 seconds, unless something else was copied since. An app's slider
 follows the mouse as you drag it, or moves to where you click.
 
+An app's text fields work as a desktop's do. The field you type in is
+ringed in blue and shows a blinking caret. A click puts the caret, a drag
+selects, and a double click selects a word (a triple, all of it). The
+arrows, Home and End move the caret, a word at a time with Ctrl, and
+Shift selects as it moves. Backspace and Delete take a letter, or a word
+with Ctrl. **Ctrl+C**, **Ctrl+X**, **Ctrl+V** and **Ctrl+A** copy, cut,
+paste and select all, whatever the keyboard's layout, and the right
+button opens a menu of the four. A password's characters are never
+copied or cut. A line too long for its field scrolls to keep the caret in
+sight. In a text area, Enter starts a new line and the arrows go up and
+down its lines.
+
 Back (←, Alt+Left) goes back within an app first — out of a folder, a
 player, a dialog — and then to the page the tab showed before it: the
 start page, or a site; Forward comes to it again.

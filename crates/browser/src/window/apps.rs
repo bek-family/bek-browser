@@ -11,7 +11,7 @@ use render::Canvas;
 
 use super::{Effect, Outcome, Way, Window};
 use crate::address;
-use crate::apps::{AppInput, AppTab, NOT_INSTALLED, Scratch, Waker};
+use crate::apps::{Ability, AppInput, AppTab, NOT_INSTALLED, Scratch, Waker};
 use crate::tabs::TabId;
 
 impl Window {
@@ -156,6 +156,17 @@ impl Window {
             }
             Way::Forward | Way::Stop => false,
         }
+    }
+
+    /// What the menu of the text field in focus in `tab`'s app may offer;
+    /// none, with no text field in focus there.
+    pub fn app_abilities(&mut self, tab: TabId) -> Option<Vec<Ability>> {
+        self.apps.get_mut(&tab)?.abilities()
+    }
+
+    /// Whether the pointer is over a text field of `tab`'s app.
+    pub fn app_over_text(&mut self, tab: TabId) -> bool {
+        self.apps.get_mut(&tab).is_some_and(AppTab::over_text)
     }
 
     /// What a person did to the app in `tab`.

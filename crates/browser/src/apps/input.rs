@@ -1,25 +1,40 @@
-//! The mouse and the keyboard on an app's page, as the phone's finger and
-//! keyboard: a click is a tap, a held button dragged is a finger dragged
-//! (scrolling, swiping), the wheel scrolls, the pointer hovers; typed text
-//! goes to the field in focus, Backspace takes its last letter, Enter
-//! sends it.
+//! The mouse and the keyboard on an app's page, as a desktop's: a click
+//! is a tap, a held button dragged is a finger dragged (scrolling,
+//! swiping), the wheel scrolls, the pointer hovers. A text field edits
+//! as a desktop's does (`page::Editor`): a caret put by a click, text
+//! selected by dragging over it or with Shift, the arrows, Home and End,
+//! Backspace and Delete, a word at a time with Control; copied, cut and
+//! pasted.
 
 use std::time::Instant;
 
 use render::Fonts;
 
 use super::{AppTab, State};
-use crate::input::Key;
+use crate::input::{Key, Modifiers};
 
 /// How far a held button may move and still click, in pixels: a hand's
 /// tremble.
 const TAP_SLOP: f32 = 6.0;
 
+/// The menu of a text field, at the second button: what each of its
+/// items does, and its words, in English.
+pub const FIELD_MENU: [(page::Ability, &str); 4] = [
+    (page::Ability::Cut, "Cut"),
+    (page::Ability::Copy, "Copy"),
+    (page::Ability::Paste, "Paste"),
+    (page::Ability::SelectAll, "Select all"),
+];
+
 /// What a person does to an app's page, at places on the tab.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AppInput {
+    /// The button pressed: the `count`th press in a row in one place (2
+    /// for a double click), Shift held or not.
     Press {
         at: (f32, f32),
+        count: u32,
+        shift: bool,
     },
     Release {
         at: (f32, f32),
@@ -35,8 +50,21 @@ pub enum AppInput {
         dx: f32,
         dy: f32,
     },
-    Key(Key),
+    Key(Key, Modifiers),
     Text(String),
+    /// The clipboard's text, pasted in the field in focus.
+    Paste(String),
+    /// What is selected in the field in focus copied, or cut, for the
+    /// clipboard; all its text selected.
+    Copy,
+    Cut,
+    SelectAll,
+    /// The second button pressed at `at`: a field's menu asked for.
+    Menu {
+        at: (f32, f32),
+    },
+    /// The page given the keyboard, or its taking away.
+    Focus(bool),
 }
 
 impl AppInput {
@@ -45,9 +73,12 @@ impl AppInput {
     fn on_canvas(self, device: f32) -> Self {
         let at = |(x, y): (f32, f32)| (x * device, y * device);
         match self {
-            AppInput::Press { at: place } => AppInput::Press { at: at(place) },
+            AppInput::Press { at: place, count, shift } => {
+                AppInput::Press { at: at(place), count, shift }
+            }
             AppInput::Release { at: place } => AppInput::Release { at: at(place) },
             AppInput::Move { at: place } => AppInput::Move { at: at(place) },
+            AppInput::Menu { at: place } => AppInput::Menu { at: at(place) },
             AppInput::Scroll { at: place, dx, dy } => {
                 AppInput::Scroll { at: at(place), dx: dx * device, dy: dy * device }
             }
@@ -57,12 +88,14 @@ impl AppInput {
 }
 
 /// A held button: where it went down, where it is, whether it has moved
-/// far enough to be a drag.
+/// far enough to be a drag, and whether it went down on a text field —
+/// whose text a drag then selects.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Press {
     from: (f32, f32),
     last: (f32, f32),
     dragging: bool,
+    on_field: bool,
 }
 
 impl AppTab {
@@ -76,9 +109,12 @@ impl AppTab {
         let mut hand = Hand {
             pressed: &mut self.pressed,
             drag: &mut self.drag,
+            editor: &mut self.editor,
+            copied: &mut self.field_copied,
             document: app.page().0,
             viewport,
             fonts,
+            now: Instant::now(),
         };
         let changed = hand.act(input);
         if app.wants_update(Instant::now()) {
@@ -87,44 +123,95 @@ impl AppTab {
         self.redraw |= changed;
         changed
     }
+
+    /// Whether the pointer is over a field text is typed in: it shows an
+    /// I-beam there.
+    #[must_use]
+    pub fn over_text(&mut self) -> bool {
+        let State::Running(app) = &mut self.state else {
+            return false;
+        };
+        let document = app.page().0;
+        let element = document.hovered.and_then(|id| document.node(id)?.element());
+        element.is_some_and(|element| element.is_field() && element.input_type() != "range")
+    }
+
+    /// What the menu of the field in focus may offer; none, with no text
+    /// field in focus.
+    #[must_use]
+    pub fn abilities(&mut self) -> Option<Vec<page::Ability>> {
+        let State::Running(app) = &mut self.state else {
+            return None;
+        };
+        let document = app.page().0;
+        self.editor.follow(document, Instant::now());
+        self.editor.abilities(document)
+    }
 }
 
 /// What a hand on the page acts on: the button it holds, the finger's
-/// drag, the page and where it is drawn.
+/// drag, the field it types in, the page and where it is drawn.
 struct Hand<'a> {
     pressed: &'a mut Option<Press>,
     drag: &'a mut page::Drag,
+    editor: &'a mut page::Editor,
+    copied: &'a mut Option<String>,
     document: &'a mut page::dom::Document,
     viewport: page::Viewport,
     fonts: &'a mut Fonts,
+    now: Instant,
 }
 
 impl Hand<'_> {
     /// `input` done: whether the page changed.
     fn act(&mut self, input: AppInput) -> bool {
         match input {
-            AppInput::Press { at } => {
-                *self.pressed = Some(Press { from: at, last: at, dragging: false });
-                let under = page::element_at(self.document, self.viewport, self.fonts, at);
-                self.document.pressed = under;
-                true
-            }
+            AppInput::Press { at, count, shift } => self.press(at, count, shift),
             AppInput::Release { at } => self.release(at),
             AppInput::Move { at } => self.moved(at),
             AppInput::Leave => self.document.hovered.take().is_some(),
             AppInput::Scroll { at, dx, dy } => {
                 page::scroll_at(self.document, self.viewport, at, (dx, dy))
             }
-            AppInput::Key(key) => key_on_field(self.document, key),
-            AppInput::Text(text) => type_on_field(self.document, &text),
+            AppInput::Key(key, modifiers) => self.key(key, modifiers),
+            AppInput::Text(text) | AppInput::Paste(text) => self.edit(page::Action::Insert(text)),
+            AppInput::Copy => {
+                *self.copied = self.editor.selected_text(self.document);
+                false
+            }
+            AppInput::Cut => {
+                *self.copied = self.editor.cut(self.document, self.now);
+                self.copied.is_some()
+            }
+            AppInput::SelectAll => self.edit(page::Action::SelectAll),
+            AppInput::Menu { at } => {
+                let parts = (&mut *self.document, self.viewport, &mut *self.fonts);
+                self.editor.context(parts, at, self.now)
+            }
+            AppInput::Focus(has) => {
+                self.editor.set_active(has, self.now);
+                true
+            }
         }
     }
 
+    /// The button pressed: on a text field, its caret put there (or its
+    /// word, or all of it, selected); elsewhere, what is under it pressed.
+    fn press(&mut self, at: (f32, f32), count: u32, shift: bool) -> bool {
+        let parts = (&mut *self.document, self.viewport, &mut *self.fonts);
+        let on_field = self.editor.press(parts, at, (count, shift), self.now);
+        *self.pressed = Some(Press { from: at, last: at, dragging: false, on_field });
+        let under = page::element_at(self.document, self.viewport, self.fonts, at);
+        self.document.pressed = under;
+        true
+    }
+
     /// The button let go: a tap where it was not dragged, the end of a
-    /// swipe where it was.
+    /// swipe where it was; a selection dragged over a field ends there.
     fn release(&mut self, at: (f32, f32)) -> bool {
         self.document.pressed = None;
         match self.pressed.take() {
+            Some(press) if press.on_field && press.dragging => false,
             Some(press) if press.dragging => self.drag.released(self.document),
             Some(_) => page::tap(self.document, self.viewport, self.fonts, at),
             None => false,
@@ -133,7 +220,8 @@ impl Hand<'_> {
     }
 
     /// The pointer moved: a held button dragged once it has gone far
-    /// enough, else what is under the pointer hovered.
+    /// enough — over a field's text, selecting it — else what is under
+    /// the pointer hovered.
     fn moved(&mut self, at: (f32, f32)) -> bool {
         let Some(press) = self.pressed.as_mut() else {
             let under = page::element_at(self.document, self.viewport, self.fonts, at);
@@ -142,38 +230,52 @@ impl Hand<'_> {
         let by = (at.0 - press.last.0, at.1 - press.last.1);
         press.last = at;
         press.dragging |= (at.0 - press.from.0).hypot(at.1 - press.from.1) > TAP_SLOP;
-        if press.dragging {
-            self.drag.moved(self.document, self.viewport, self.fonts, at, by);
+        if !press.dragging {
+            return false;
         }
-        press.dragging
+        if press.on_field {
+            let parts = (&*self.document, self.viewport, &mut *self.fonts);
+            return self.editor.drag(parts, at, self.now);
+        }
+        self.drag.moved(self.document, self.viewport, self.fonts, at, by);
+        true
+    }
+
+    /// A key on the field in focus: whether it did something.
+    fn key(&mut self, key: Key, modifiers: Modifiers) -> bool {
+        let action = match key {
+            Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End => {
+                page::Action::Move { to: motion(key, modifiers.control), select: modifiers.shift }
+            }
+            Key::Backspace if modifiers.control => page::Action::Erase(page::Erase::WordBack),
+            Key::Backspace => page::Action::Erase(page::Erase::Back),
+            Key::Delete if modifiers.control => page::Action::Erase(page::Erase::WordForward),
+            Key::Delete => page::Action::Erase(page::Erase::Forward),
+            Key::Enter => page::Action::Enter,
+            _ => return false,
+        };
+        self.edit(action)
+    }
+
+    /// `action` done to the field in focus.
+    fn edit(&mut self, action: page::Action) -> bool {
+        self.editor.act(self.document, self.fonts, action, self.now)
     }
 }
 
-/// Typed text put at the end of the field in focus.
-fn type_on_field(document: &mut page::dom::Document, text: &str) -> bool {
-    let Some(field) = document.focused else {
-        return false;
-    };
-    let value = document.value(field) + text;
-    document.type_text(field, &value).is_ok()
-}
-
-/// Backspace or Enter on the field in focus, as a phone's keyboard has
-/// them.
-fn key_on_field(document: &mut page::dom::Document, key: Key) -> bool {
-    let Some(field) = document.focused else {
-        return false;
-    };
-    match key {
-        Key::Backspace => {
-            let mut value = document.value(field);
-            value.pop();
-            document.type_text(field, &value).is_ok()
-        }
-        Key::Enter => {
-            document.submit(field);
-            true
-        }
-        _ => false,
+/// Where an arrow, Home or End takes the caret: a word, or the text's
+/// start or end, with Control.
+fn motion(key: Key, control: bool) -> page::Motion {
+    match (key, control) {
+        (Key::Left, false) => page::Motion::Left,
+        (Key::Left, true) => page::Motion::WordLeft,
+        (Key::Right, false) => page::Motion::Right,
+        (Key::Right, true) => page::Motion::WordRight,
+        (Key::Up, _) => page::Motion::Up,
+        (Key::Down, _) => page::Motion::Down,
+        (Key::Home, false) => page::Motion::LineStart,
+        (Key::Home, true) => page::Motion::Start,
+        (Key::End, false) => page::Motion::LineEnd,
+        _ => page::Motion::End,
     }
 }

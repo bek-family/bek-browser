@@ -14,7 +14,7 @@ use std::time::Instant;
 use render::{Canvas, Fonts};
 
 use crate::address;
-use crate::apps::{self, AppInput, AppTab, NOT_INSTALLED, Waker};
+use crate::apps::{self, Ability, AppInput, AppTab, NOT_INSTALLED, Waker};
 use crate::desktop;
 use crate::input::{Key, Modifiers};
 use crate::keys::{self, Command};
@@ -84,6 +84,23 @@ impl AppWindow {
     /// pixels a pixel of the window's.
     pub fn draw(&mut self, canvas: &mut Canvas, dark: bool, scale: f32) {
         self.app.draw(canvas, &mut self.fonts, (dark, self.language), (scale, self.zoom));
+    }
+
+    /// What the menu of the app's text field in focus may offer; none,
+    /// with no text field in focus.
+    pub fn abilities(&mut self) -> Option<Vec<Ability>> {
+        self.app.abilities()
+    }
+
+    /// Whether the pointer is over a text field of the app.
+    pub fn over_text(&mut self) -> bool {
+        self.app.over_text()
+    }
+
+    /// The language the window speaks.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        self.language
     }
 
     /// What a person did to the app: the addresses it asked to open, for

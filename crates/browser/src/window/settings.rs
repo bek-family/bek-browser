@@ -41,7 +41,7 @@ impl Window {
     pub(super) fn settings_input(&mut self, input: &AppInput) -> Outcome {
         let fonts = &mut self.fonts;
         let effects = match input {
-            AppInput::Press { at } => {
+            AppInput::Press { at, .. } => {
                 self.settings_page.press(fonts, Some(*at));
                 Vec::new()
             }
@@ -68,7 +68,7 @@ impl Window {
                 self.redraws.start |= self.settings_page.scroll(*at, (*dx, *dy));
                 Vec::new()
             }
-            AppInput::Key(_) | AppInput::Text(_) => Vec::new(),
+            _ => Vec::new(),
         };
         self.redraws.start = true;
         Outcome::taken(effects)

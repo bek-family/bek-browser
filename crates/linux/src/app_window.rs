@@ -96,7 +96,7 @@ fn open(application: &gtk::Application, target: &str, told: Theme) {
             shell.send(input);
         }
     });
-    apps::listen(&shell.area, &sink);
+    apps::listen(&shell.area, &sink, &Rc::new(fields(&shell)));
     shortcuts(&shell);
     follow_desktop(&shell);
     let told = Rc::downgrade(&shell);
@@ -111,6 +111,25 @@ fn open(application: &gtk::Application, target: &str, told: Theme) {
     shell.window.present();
     shell.area.grab_focus();
     shell.follow(Vec::new());
+}
+
+/// What the window's surface asks its core about the app's fields.
+fn fields(shell: &Rc<AppShell>) -> apps::Fields {
+    let (told, asked) = (Rc::downgrade(shell), Rc::downgrade(shell));
+    apps::Fields {
+        menu: Box::new(move || {
+            let shell = told.upgrade()?;
+            let mut core = shell.core.try_borrow_mut().ok()?;
+            let language = core.language();
+            core.abilities().map(|abilities| (abilities, language))
+        }),
+        over_text: Box::new(move || {
+            let Some(shell) = asked.upgrade() else {
+                return false;
+            };
+            shell.core.try_borrow_mut().is_ok_and(|mut core| core.over_text())
+        }),
+    }
 }
 
 /// The window's widgets, around the core of `target`'s app: the

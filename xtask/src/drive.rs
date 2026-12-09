@@ -5,7 +5,7 @@
 //! steps. Places are in the shots' pixels: the bar's top left is 0 0
 //! (the browser says where that is in its window, past the frame).
 //!
-//! Steps: `click X Y`, `middle X Y`, `double X Y`, `move X Y`,
+//! Steps: `click X Y`, `middle X Y`, `right X Y`, `double X Y`, `move X Y`,
 //! `drag X Y TO_X TO_Y`, `key COMBO…` (xdotool's names: `ctrl+t`,
 //! `Return`, `alt+Left`), `type TEXT`, `wheel X Y N` (N notches of the
 //! wheel, down; up for less than 0), `wait MS`, `shot NAME` (into
@@ -14,7 +14,8 @@
 //! it: the one running opens what it is given), `start ARGUMENT…` (the
 //! same, not waited for: an app's own window, `start --app NAME`),
 //! `screen NAME` (the whole screen saved, with every window on it, by
-//! ffmpeg) and `at X Y` (a click at a place of the screen's, not the
+//! ffmpeg) and `at X Y [BUTTON]` (a click, with the first button or the
+//! one named, 3 the second, at a place of the screen's, not the
 //! bar's: in another window).
 //!
 //! `--serve` serves `target/serve` over HTTP on this machine for the run
@@ -190,6 +191,7 @@ impl Session {
         match (*verb, rest) {
             ("click", [x, y]) => self.mouse(place(x, y)?, &["click", "1"]),
             ("middle", [x, y]) => self.mouse(place(x, y)?, &["click", "2"]),
+            ("right", [x, y]) => self.mouse(place(x, y)?, &["click", "3"]),
             ("double", [x, y]) => self.mouse(place(x, y)?, &["click", "--repeat", "2", "1"]),
             ("move", [x, y]) => self.mouse(place(x, y)?, &[]),
             ("wheel", [x, y, notches]) => {
@@ -210,6 +212,7 @@ impl Session {
             ("start", arguments) => self.start_again(arguments),
             ("screen", [name]) => self.screen(name),
             ("at", [x, y]) => self.xdo(&["mousemove", x, y, "click", "1"]),
+            ("at", [x, y, button]) => self.xdo(&["mousemove", x, y, "click", button]),
             ("windows", []) => {
                 let names = xdotool(&self.display, &["search", "--onlyvisible", "--name", "."]);
                 for window in names?.lines() {

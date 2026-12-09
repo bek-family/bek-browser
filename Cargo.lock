@@ -120,7 +120,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 [[package]]
 name = "bek-apphost"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=932937e98d0fbe655bdadedfd8a99c64644d26ce#932937e98d0fbe655bdadedfd8a99c64644d26ce"
+source = "git+https://github.com/bek-family/bek-sdk?rev=f9c97dab9093f1bba5c4d8e06489da1a9010f6fb#f9c97dab9093f1bba5c4d8e06489da1a9010f6fb"
 dependencies = [
  "bek-package",
  "bek-page",
@@ -144,7 +144,7 @@ dependencies = [
 [[package]]
 name = "bek-dom"
 version = "1.1.0-beta.1"
-source = "git+https://github.com/bek-family/bek-host?rev=f75aa9ada4d28ea954d03d9c6d1d27b838310998#f75aa9ada4d28ea954d03d9c6d1d27b838310998"
+source = "git+https://github.com/bek-family/bek-host?rev=1afbfdc1bbcc86b14d2ce29d2421d961e96692a0#1afbfdc1bbcc86b14d2ce29d2421d961e96692a0"
 dependencies = [
  "taffy",
 ]
@@ -152,7 +152,7 @@ dependencies = [
 [[package]]
 name = "bek-manifest"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-host?rev=f75aa9ada4d28ea954d03d9c6d1d27b838310998#f75aa9ada4d28ea954d03d9c6d1d27b838310998"
+source = "git+https://github.com/bek-family/bek-host?rev=1afbfdc1bbcc86b14d2ce29d2421d961e96692a0#1afbfdc1bbcc86b14d2ce29d2421d961e96692a0"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -163,7 +163,7 @@ dependencies = [
 [[package]]
 name = "bek-package"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=932937e98d0fbe655bdadedfd8a99c64644d26ce#932937e98d0fbe655bdadedfd8a99c64644d26ce"
+source = "git+https://github.com/bek-family/bek-sdk?rev=f9c97dab9093f1bba5c4d8e06489da1a9010f6fb#f9c97dab9093f1bba5c4d8e06489da1a9010f6fb"
 dependencies = [
  "bek-manifest",
  "ed25519-dalek",
@@ -176,7 +176,7 @@ dependencies = [
 [[package]]
 name = "bek-page"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=932937e98d0fbe655bdadedfd8a99c64644d26ce#932937e98d0fbe655bdadedfd8a99c64644d26ce"
+source = "git+https://github.com/bek-family/bek-sdk?rev=f9c97dab9093f1bba5c4d8e06489da1a9010f6fb#f9c97dab9093f1bba5c4d8e06489da1a9010f6fb"
 dependencies = [
  "bek-dom",
  "bek-render",
@@ -185,7 +185,7 @@ dependencies = [
 [[package]]
 name = "bek-render"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=932937e98d0fbe655bdadedfd8a99c64644d26ce#932937e98d0fbe655bdadedfd8a99c64644d26ce"
+source = "git+https://github.com/bek-family/bek-sdk?rev=f9c97dab9093f1bba5c4d8e06489da1a9010f6fb#f9c97dab9093f1bba5c4d8e06489da1a9010f6fb"
 dependencies = [
  "cosmic-text",
  "swash",

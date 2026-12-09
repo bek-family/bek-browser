@@ -452,6 +452,58 @@ o'zbek/rus, qorong'i mavzu. Brauzer: 118 + 6 unit test.
 
 **Ochiq qolganlar:** yo'q.
 
+## B6.6 — Ilovalardagi matn maydonlari desktopdagidek
+
+Egasining xabari (2026-12-09, Vault'ning "New password" sahifasi
+skrinshoti bilan): "inputlarimiz nega bunaqa g'isht? na bir focus bor,
+na bir cursor (animation) bor? na paste bor? na Ctrl+V ishlamaydi".
+Sabab: Bek sahifasidagi maydonning tahrir modeli telefon klaviaturasiniki
+edi — yozilgani oxiriga qo'shilardi, Backspace oxirgi harfni olardi;
+caret, belgilash va clipboard yo'q edi; fokus faqat chegara rangini
+o'zgartirardi (1px).
+
+| # | Ish |
+| --- | --- |
+| B6.6-1 | bek-sdk `render`: paragrafda caret o'rni, bosilgan joyning matndagi o'rni, belgilash qutilari |
+| B6.6-2 | bek-sdk `page`: `Editor` — caret, belgilash, harakatlar, o'chirish, cut/copy, miltillash, aylantirish; chizish |
+| B6.6-3 | bek-dom: fokusdagi maydonga 2px accent halqa |
+| B6.6-4 | Brauzer: tugmalar, sichqon, o'ng tugma menyusi, clipboard, I-kursor, oyna faolligi |
+
+**Holati (2026-12-09): yopildi.** bek-host 1afbfdc (`input:focus` ga
+`box-shadow: 0 0 0 1px` accent — chegara bilan 2px, o'lcham o'zgarmaydi;
+`x-search` ichidagisiga yo'q; bek-host testlari 197/197). bek-sdk
+f9c97da: `render/caret.rs` (cosmic-text `hit`, `cursor_position`,
+`highlight` ustidan, baytlar qatorlar bilan birga); `page/edit`
+(`Editor`: `follow` — fokusdagi maydon, ilova qiymatni o'zgartirsa caret
+oxiriga; `act` — `Move`/`Insert`/`Erase`/`SelectAll`/`Enter`; `press` —
+bosish, 2 marta so'z, 3 marta hammasi, boshqa joyda fokus ketadi;
+`drag`, `context`, `cut`, `selected_text` — parolniki hech qachon;
+`abilities`; miltillash 530 ms, harakatdan keyin 10 s, keyin doimiy va
+hech kimni uyg'otmaydi) va `controls/edited.rs` (fokusdagi maydon:
+ellipsissiz, caret ko'rinishi uchun aylantirilgan, belgilash ostida,
+caret 2px). Brauzer: `AppInput` — `Press{count, shift}`,
+`Key(key, modifiers)`, `Paste`, `Copy`, `Cut`, `SelectAll`, `Menu`,
+`Focus`; nusxa `take_copied` orqali clipboard'ga; `linux/apps.rs` —
+Ctrl+V/Shift+Insert (clipboard'dan o'qib), Ctrl+C/Ctrl+Insert,
+Ctrl+X/Shift+Delete, Ctrl+A, boshqa tartibda ham (`shortcut_key`);
+fokusdagi maydon yo'q bo'lsa tugmalar oynaniki; `field_menu.rs` — o'ng
+tugmada Cut/Copy/Paste/Select all (mumkin bo'lmagani o'chirilgan,
+o'zbek/rus); matn maydoni ustida I-kursor; oyna faol bo'lmasa caret
+ko'rinmaydi. Sinov paytida topilgan xato: o'tib ketgan miltillash vaqti
+oynani 0 ms taymer bilan qayta-qayta uyg'otib, GTK chizishini to'xtatib
+qo'yardi — endi tick keyingi miltillashni darhol hisoblaydi (test bor).
+`cargo xtask try`: `right X Y`, `at X Y TUGMA`. Sinov: bek-sdk 16 ta
+`edit` testi + 4 ta `caret` testi, brauzer 120 + 6 (yangi: tahrir/
+nusxa/joylash, miltillash uyg'otishi); Xvfb'da qo'lda: caret va halqa,
+strelkalar, Shift+Home, so'z bo'yicha, Ctrl+A/C/V, menyu orqali Cut →
+Paste → Select all, parol maydonidan Ctrl+C/X bloklangani (joylanganda
+avvalgi URL chiqdi), uzun qator aylanishi va Home, Notes'da Enter va ↑,
+sichqon bilan sudrash, boshqa joy bosilganda fokus ketishi, Ctrl+L
+maydon fokusda ham ishlaydi, `--app` oynasi, o'zbekcha menyu, orqadagi
+oynada caret yo'q.
+
+**Ochiq qolganlar:** yo'q.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism

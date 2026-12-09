@@ -21,11 +21,12 @@ use render::{Canvas, Color, Fonts, Rect};
 
 pub use self::desk::{cache_folder, data_folder, locale, shared_file};
 pub(crate) use self::desk::{home, xdg};
-pub use self::input::AppInput;
+pub use self::input::{AppInput, FIELD_MENU};
 use self::load::Loaded;
 pub use self::load::engine;
 use crate::language::Language;
 use crate::view::View;
+pub use page::Ability;
 
 /// How wide an app's page is: the phone's page (536 pixels, the screen of
 /// the phone in QEMU without its bars), whatever the window's width.
@@ -64,6 +65,12 @@ pub struct AppTab {
     /// What a finger, or a held button, is doing to the page.
     drag: page::Drag,
     pressed: Option<input::Press>,
+    /// The text field in focus: its caret, what is selected in it; what a
+    /// person copied or cut from it, for the clipboard; when its caret
+    /// next blinks.
+    editor: page::Editor,
+    field_copied: Option<String>,
+    blink_at: Option<Instant>,
     viewport: Viewport,
     /// How many of the canvas's pixels a pixel of the window's is.
     device: f32,
@@ -167,6 +174,9 @@ impl AppTab {
             title: None,
             drag: page::Drag::default(),
             pressed: None,
+            editor: page::Editor::new(Instant::now()),
+            field_copied: None,
+            blink_at: None,
             viewport,
             device: 1.0,
             dark: false,
@@ -225,6 +235,12 @@ impl AppTab {
         let State::Running(app) = &self.state else {
             return false;
         };
+        // The caret blinks: drawn again, and woken for its next blink — a
+        // time to come, so the window is not woken over and over at once.
+        if self.blink_at.is_some_and(|blink| now >= blink) {
+            self.blink_at = self.editor.next_blink(now);
+            self.redraw = true;
+        }
         if !app.wants_update(now) {
             return false;
         }
@@ -236,7 +252,7 @@ impl AppTab {
     #[must_use]
     pub fn next_frame(&self) -> Option<Instant> {
         match &self.state {
-            State::Running(app) => app.next_frame(),
+            State::Running(app) => app.next_frame().into_iter().chain(self.blink_at).min(),
             _ => None,
         }
     }
@@ -266,7 +282,10 @@ impl AppTab {
         match &mut self.state {
             State::Running(app) => {
                 let (document, images) = app.page();
-                page::draw(document, self.viewport, canvas, fonts, images);
+                let now = Instant::now();
+                let parts = (canvas, fonts, images);
+                page::draw_editing(document, self.viewport, parts, &mut self.editor, now);
+                self.blink_at = self.editor.next_blink(now);
             }
             State::Loading(_) | State::Page => {
                 draw_status(canvas, fonts, (dark, device, language), None);
@@ -367,6 +386,9 @@ impl AppTab {
     /// What the app copied since it was last asked, for the platform's
     /// window to put on the clipboard: its text, and whether it is secret.
     pub fn take_copied(&mut self) -> Option<(String, bool)> {
+        if let Some(text) = self.field_copied.take() {
+            return Some((text, false));
+        }
         match &mut self.state {
             State::Running(app) => app.take_copied().map(|copied| (copied.text, copied.secret)),
             _ => None,
@@ -552,7 +574,7 @@ mod tests {
         assert!(page_text(&mut app).contains("\"0\""));
         let State::Running(running) = &mut app.state else { unreachable!() };
         let (_, at) = page::buttons(running.page().0, app.viewport).pop().expect("a button");
-        assert!(app.input(AppInput::Press { at }, &mut fonts));
+        assert!(app.input(AppInput::Press { at, count: 1, shift: false }, &mut fonts));
         assert!(app.input(AppInput::Release { at }, &mut fonts));
         assert!(page_text(&mut app).contains("\"1\""), "{}", page_text(&mut app));
     }
@@ -571,7 +593,7 @@ mod tests {
         let State::Running(running) = &mut app.state else { panic!("{:?}", app.failure()) };
         let buttons = page::buttons(running.page().0, app.viewport);
         let (_, at) = buttons.iter().find(|(label, _)| label == "Open…").expect("Open…").clone();
-        app.input(AppInput::Press { at }, &mut fonts);
+        app.input(AppInput::Press { at, count: 1, shift: false }, &mut fonts);
         app.input(AppInput::Release { at }, &mut fonts);
         let asked = app.take_pick_asks();
         let [PickAsk::Open { id, types }] = &asked[..] else { panic!("{asked:?}") };
@@ -581,6 +603,69 @@ mod tests {
         assert!(app.tick(Instant::now()), "the answer wakes it");
         let text = page_text(&mut app);
         assert!(text.contains("Salom, dunyo") && text.contains("salom.txt"), "{text}");
+    }
+
+    /// The notepad, from `tests/apps`, running and drawn; where its text
+    /// field is on the tab.
+    fn notepad(fonts: &mut Fonts) -> (AppTab, (f32, f32)) {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/apps/notepad.wasm");
+        let mut app = AppTab::open(&format!("file://{path}"), Arc::new(|| {}));
+        let started = Instant::now();
+        while !app.poll() {
+            assert!(started.elapsed() < Duration::from_secs(120), "the notepad did not come");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        app.draw(&mut Canvas::new(600, 800), fonts, (false, Language::English), (1.0, 100));
+        let State::Running(running) = &mut app.state else { panic!("{:?}", app.failure()) };
+        let field = running.page().0.display_list().into_iter().find_map(|item| match item {
+            page::dom::paint::Item::Field { rect, .. } => Some(rect),
+            _ => None,
+        });
+        let field = field.expect("the notepad's text");
+        let at = (app.viewport.rect.x + field.x + 4.0, app.viewport.rect.y + field.y + 4.0);
+        (app, at)
+    }
+
+    #[test]
+    fn a_field_is_edited_copied_and_pasted_as_a_desktops() {
+        let mut fonts = Fonts::new();
+        let (mut app, at) = notepad(&mut fonts);
+        app.input(AppInput::Press { at, count: 1, shift: false }, &mut fonts);
+        app.input(AppInput::Release { at }, &mut fonts);
+        app.input(AppInput::Text("salom dunyo".into()), &mut fonts);
+        let word_back = crate::input::Modifiers::CONTROL_SHIFT;
+        assert!(app.input(AppInput::Key(crate::input::Key::Left, word_back), &mut fonts));
+        app.input(AppInput::Copy, &mut fonts);
+        assert_eq!(app.take_copied(), Some(("dunyo".into(), false)));
+        assert_eq!(app.abilities().map(|offered| offered.len()), Some(4), "all four");
+        app.input(AppInput::Cut, &mut fonts);
+        assert_eq!(app.take_copied(), Some(("dunyo".into(), false)));
+        app.input(AppInput::Paste("bek".into()), &mut fonts);
+        app.input(
+            AppInput::Key(crate::input::Key::Home, crate::input::Modifiers::NONE),
+            &mut fonts,
+        );
+        app.input(AppInput::Text(">".into()), &mut fonts);
+        assert!(page_text(&mut app).contains("\">salom bek\""), "{}", page_text(&mut app));
+    }
+
+    #[test]
+    fn a_caret_blinks_without_waking_the_window_over_and_over() {
+        let mut fonts = Fonts::new();
+        let (mut app, at) = notepad(&mut fonts);
+        assert_eq!(app.next_frame(), None, "no field in focus, nothing to wake for");
+        app.input(AppInput::Press { at, count: 1, shift: false }, &mut fonts);
+        app.input(AppInput::Release { at }, &mut fonts);
+        app.draw(&mut Canvas::new(600, 800), &mut fonts, (false, Language::English), (1.0, 100));
+        app.take_redraw();
+        let blink = app.next_frame().expect("the caret blinks");
+        app.tick(blink);
+        assert!(app.take_redraw(), "drawn at its blink");
+        let next = app.next_frame().expect("and woken for the next");
+        assert!(next > blink, "a time to come, not one gone");
+        app.input(AppInput::Focus(false), &mut fonts);
+        app.draw(&mut Canvas::new(600, 800), &mut fonts, (false, Language::English), (1.0, 100));
+        assert_eq!(app.next_frame(), None, "a window not in front blinks for no one");
     }
 
     #[test]

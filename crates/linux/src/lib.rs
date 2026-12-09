@@ -6,6 +6,7 @@ mod app_window;
 mod apps;
 mod copying;
 mod downloads;
+mod field_menu;
 mod input;
 mod media;
 mod options;

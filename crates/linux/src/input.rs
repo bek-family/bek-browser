@@ -178,6 +178,7 @@ fn key(keyval: gdk::Key) -> Option<Key> {
         gdk::Key::Down | gdk::Key::KP_Down => Key::Down,
         gdk::Key::Home | gdk::Key::KP_Home => Key::Home,
         gdk::Key::End | gdk::Key::KP_End => Key::End,
+        gdk::Key::Insert | gdk::Key::KP_Insert => Key::Insert,
         gdk::Key::Tab | gdk::Key::ISO_Left_Tab => Key::Tab,
         gdk::Key::Page_Up => Key::PageUp,
         gdk::Key::Page_Down => Key::PageDown,

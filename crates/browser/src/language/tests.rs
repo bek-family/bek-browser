@@ -57,6 +57,7 @@ fn has_words(text: &str) -> bool {
 
 fn every_word() -> Vec<&'static str> {
     let mut all: Vec<&str> = PAGES.iter().flat_map(|page| words(page)).collect();
+    all.extend(crate::apps::FIELD_MENU.iter().map(|(_, words)| *words));
     all.retain(|text| has_words(text) && !KEPT.contains(text) && !is_language_name(text));
     all.sort_unstable();
     all.dedup();

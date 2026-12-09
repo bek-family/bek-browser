@@ -109,3 +109,8 @@ Update to {version}	Обновить до версии {version}
 Add to desktop	Добавить на рабочий стол
 Remove from desktop	Убрать с рабочего стола
 {address} is a web page, not an app	{address} — это веб-страница, а не приложение
+# A text field's menu in an app
+Cut	Вырезать
+Copy	Копировать
+Paste	Вставить
+Select all	Выделить всё

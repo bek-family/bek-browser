@@ -16,6 +16,7 @@ pub enum Key {
     Down,
     Home,
     End,
+    Insert,
     Tab,
     PageUp,
     PageDown,

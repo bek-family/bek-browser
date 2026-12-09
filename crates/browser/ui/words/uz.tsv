@@ -109,3 +109,8 @@ Update to {version}	{version} versiyasiga yangilash
 Add to desktop	Ish stoliga chiqarish
 Remove from desktop	Ish stolidan olib tashlash
 {address} is a web page, not an app	{address} — ilova emas, veb-sahifa
+# A text field's menu in an app
+Cut	Kesib olish
+Copy	Nusxalash
+Paste	Joylash
+Select all	Hammasini belgilash
