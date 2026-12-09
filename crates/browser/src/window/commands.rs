@@ -45,6 +45,7 @@ impl Window {
             Command::Downloads => self.toggle_popup(Kind::Downloads),
             Command::Inspect => vec![Effect::Inspect(tab)],
             Command::Bookmark => self.bookmark(),
+            Command::Desktop => self.toggle_desktop(),
         }
     }
 
@@ -184,7 +185,7 @@ impl Window {
 
 /// The zoom a step from `zoom` comes to: the next of [`ZOOMS`] up or down,
 /// staying at either end.
-fn next_zoom(zoom: u16, up: bool) -> u16 {
+pub(crate) fn next_zoom(zoom: u16, up: bool) -> u16 {
     if up {
         ZOOMS.iter().copied().find(|step| *step > zoom).unwrap_or(ZOOMS[ZOOMS.len() - 1])
     } else {

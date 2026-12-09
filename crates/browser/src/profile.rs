@@ -9,6 +9,7 @@ use std::rc::{Rc, Weak};
 
 use crate::apps::data_folder;
 use crate::bookmarks::Bookmarks;
+use crate::desktop::Desktop;
 use crate::history::History;
 use crate::session::{self, Session};
 use crate::settings::Settings;
@@ -23,6 +24,8 @@ pub struct Profile {
     pub settings: Settings,
     /// Whether a newer browser is out.
     pub updates: Updates,
+    /// Where apps are put among the desktop's own.
+    pub desktop: Desktop,
     /// How many times it has changed: a window whose pages show an older
     /// one shows it again.
     serial: u64,
@@ -57,6 +60,7 @@ impl Profile {
                 store: Store::of_desktop(std::sync::Arc::new(|| {})),
                 settings: Settings::load(),
                 updates: Updates::of_desktop(),
+                desktop: Desktop::of_this_computer(),
                 serial: 0,
                 sessions: Vec::new(),
                 next_key: 0,
@@ -77,6 +81,7 @@ impl Profile {
             store: Store::nowhere(),
             settings: Settings::default(),
             updates: Updates::of(None),
+            desktop: Desktop::default(),
             serial: 0,
             sessions: Vec::new(),
             next_key: 0,

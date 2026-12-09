@@ -106,3 +106,6 @@ It is not your default browser	Это не ваш браузер по умолч
 Make it the default	Сделать браузером по умолчанию
 The default browser is chosen in the desktop's settings	Браузер по умолчанию выбирается в настройках системы
 Update to {version}	Обновить до версии {version}
+Add to desktop	Добавить на рабочий стол
+Remove from desktop	Убрать с рабочего стола
+{address} is a web page, not an app	{address} — это веб-страница, а не приложение

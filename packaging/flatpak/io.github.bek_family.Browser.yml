@@ -17,6 +17,9 @@ finish-args:
   - --device=dri
   # Where downloads go, as in any browser.
   - --filesystem=xdg-download
+  # Where the apps put on the desktop get their entries
+  # (`bek-browser --app`), as other browsers' web apps do.
+  - --filesystem=xdg-data/applications:create
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:

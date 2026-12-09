@@ -113,12 +113,15 @@ pub fn cache_folder() -> PathBuf {
     xdg("XDG_CACHE_HOME", ".cache").join("bek-browser")
 }
 
-fn xdg(variable: &str, under_home: &str) -> PathBuf {
-    std::env::var_os(variable).map(PathBuf::from).filter(|path| path.is_absolute()).unwrap_or_else(
-        || {
-            std::env::var_os("HOME")
-                .map_or_else(|| PathBuf::from("."), PathBuf::from)
-                .join(under_home)
-        },
-    )
+/// The folder an XDG `variable` names, or `under_home` in the user's home.
+pub(crate) fn xdg(variable: &str, under_home: &str) -> PathBuf {
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home().join(under_home))
+}
+
+/// The user's home folder.
+pub(crate) fn home() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from)
 }

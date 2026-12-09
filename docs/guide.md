@@ -72,9 +72,35 @@ and Reload, the address field, and the menu (⋮).
 
 ## Bek apps and the store
 
-A Bek app opens like a site — from a link to its `.wasm` file, or from the
+A Bek app opens like a site — from its address typed or pasted (a `.wasm`
+file on a site or on your computer), a link to it clicked on a page, or the
 start page — and runs in its tab, in a column as wide as a phone's page. A
-site may name its own app: the address field then offers **Open as app**.
+link to an app opens it in a tab of its own, after the page, rather than
+downloading it; so does any address whose server answers with a
+WebAssembly app (`application/wasm`). An address that ends in `.wasm` but
+is a site's page about the file (GitHub shows one) shows that page, and its
+**Raw** or download link opens the app. A site may name its own app: the
+address field then offers **Open as app**.
+
+### Apps on the desktop
+
+Any app open in a tab can be put among your desktop's apps, as other
+browsers install a web app: the menu's **Add to desktop** gives it an entry
+of its own in the desktop's list of apps, with its icon, and opens it in a
+window of its own, apart from the browser, in place of its tab. An app
+installed from the store has **Add to desktop** on its page too. The window
+has the app's title and a Back button; Alt+Left goes back, Ctrl+R starts
+the app again, Ctrl+plus and Ctrl+minus zoom, Ctrl+W closes it. Opened
+again while it is open, it comes to the front. The app keeps what it saves
+in the same place in its window as in a tab. **Remove from desktop** (in
+the menu, on the app's tab, or on its page) takes the entry off; removing
+the app takes it off too. An installed app's entry opens it by its name, so
+it opens the version the store last updated; an app from another site's
+address is fetched from there each time it opens. A private window's apps
+are not put on the desktop.
+
+The window is `bek-browser --app <name or address>`, which you can run
+yourself: `bek-browser --app notes`, `bek-browser --app ./my-app.wasm`.
 
 The store lists the apps bek-family publishes
 ([bek-family/store](https://github.com/bek-family/store)): the phone's
@@ -136,6 +162,7 @@ window.
 | `~/.local/share/bek-browser/` | History (`history.json`), bookmarks (`bookmarks.json`), the tabs left open (`session.json`), cookies (`cookies.sqlite`) and sites' storage; the apps installed (`installed.json`, `packages/`) and what they keep (`apps/`) |
 | `~/.config/bek-browser/` | The settings (`settings.json`), the store's repository (`repository`) |
 | `~/.cache/bek-browser/` | Compiled apps, the blocking rules, when updates were last asked for |
+| `~/.local/share/applications/` | The entries of the apps put on the desktop (`io.github.bek_family.Browser.app_*.desktop`); their icons are in `~/.local/share/bek-browser/icons/` |
 
 A Flatpak keeps them in `~/.var/app/io.github.bek_family.Browser/`
 instead. Removing a folder is forgetting what it holds.

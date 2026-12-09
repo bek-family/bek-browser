@@ -111,6 +111,26 @@ impl Popup {
         Ok(self.view.show(item, version.is_some())?)
     }
 
+    /// The menu's item that puts the app in front among the desktop's
+    /// apps, or takes it off them (`Some(true)`, once it is there); hidden
+    /// for `None`, when the tab shows no app.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: a word's change.
+    pub fn show_desktop(&mut self, on_desktop: Option<bool>) -> Result<(), Error> {
+        if self.kind != Kind::Menu {
+            return Ok(());
+        }
+        let (item, label) = (self.view.find("desktop")?, self.view.find("desktop-label")?);
+        if let Some(on) = on_desktop {
+            let words = if on { "word-off-desktop" } else { "word-on-desktop" };
+            let words = self.view.words(words)?;
+            self.view.write(label, &words)?;
+        }
+        Ok(self.view.show(item, on_desktop.is_some())?)
+    }
+
     /// The list made to show `downloads`, the newest first.
     ///
     /// # Errors
@@ -214,6 +234,7 @@ impl Popup {
             "print" => Command::Print,
             "downloads" => Command::Downloads,
             "inspect" => Command::Inspect,
+            "desktop" => Command::Desktop,
             "suggestion" => return download().map(|place| Item::Suggestion(place as usize)),
             "open-download" => return download().map(Item::Open),
             "show-download" => return download().map(Item::Show),

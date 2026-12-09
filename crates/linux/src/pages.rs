@@ -16,6 +16,8 @@ use webkit::prelude::*;
 use crate::shell::Shell;
 use crate::{questions, settings};
 
+/// The type a server says a WebAssembly file is by.
+const WASM: &str = "application/wasm";
 /// How many matches finding counts at most.
 const MOST_MATCHES: u32 = 1000;
 /// What finds the Bek app a page says is its own, once it has loaded, and
@@ -129,18 +131,7 @@ fn behave(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
         shell.send(Event::Page { tab, news: News::Created });
         Some(made.upcast())
     });
-    let told = shell.clone();
-    page.connect_decide_policy(move |_, decision, kind| {
-        let behind = (kind == webkit::PolicyDecisionType::NavigationAction)
-            .then(|| link_behind(decision))
-            .flatten();
-        let Some(uri) = behind else {
-            return false;
-        };
-        decision.ignore();
-        tell(&told, tab, News::OpenBehind(uri));
-        true
-    });
+    decide(shell, tab, page);
     let told = shell.clone();
     page.connect_close(move |_| tell(&told, tab, News::CloseRequested));
     let told = shell.clone();
@@ -153,6 +144,30 @@ fn behave(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
         tell(&told, tab, News::Failed);
         let failed = error_page::failed(uri, error.message(), language(&told));
         page.load_alternate_html(&failed, uri, None);
+        true
+    });
+}
+
+/// What `page` is not let load itself: a link to open in a tab behind
+/// it, and a Bek app it leads to, are the core's to open.
+fn decide(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
+    let told = shell.clone();
+    page.connect_decide_policy(move |page, decision, kind| {
+        let behind = (kind == webkit::PolicyDecisionType::NavigationAction)
+            .then(|| link_behind(decision))
+            .flatten();
+        let news = match (behind, app_led_to(decision, kind)) {
+            (Some(uri), _) => News::OpenBehind(uri),
+            (None, Some(uri)) => {
+                // A page that has shown nothing yet gives its tab to the app.
+                let list = page.back_forward_list();
+                let here = list.and_then(|list| list.current_item()).is_none();
+                News::App { uri, here }
+            }
+            (None, None) => return false,
+        };
+        decision.ignore();
+        tell(&told, tab, news);
         true
     });
 }
@@ -176,6 +191,37 @@ fn app_link(shell: &Weak<Shell>, tab: TabId, page: &webkit::WebView) {
         let link = value.to_str().to_string();
         tell(&told, tab, News::AppLink((!link.is_empty()).then_some(link)));
     });
+}
+
+/// The Bek app a page leads to, which the browser opens itself rather
+/// than WebKit downloading it: a component a person's click (or a form)
+/// goes to, by its address; or whatever address a server answers with
+/// one, by its type.
+fn app_led_to(
+    decision: &webkit::PolicyDecision,
+    kind: webkit::PolicyDecisionType,
+) -> Option<String> {
+    match kind {
+        webkit::PolicyDecisionType::NavigationAction => {
+            let navigation = decision.downcast_ref::<webkit::NavigationPolicyDecision>()?;
+            let action = navigation.navigation_action()?;
+            let asked = matches!(
+                action.navigation_type(),
+                webkit::NavigationType::LinkClicked
+                    | webkit::NavigationType::FormSubmitted
+                    | webkit::NavigationType::FormResubmitted
+            ) || action.is_user_gesture();
+            let uri = action.request()?.uri()?;
+            (asked && browser::address::is_app(&uri)).then(|| uri.into())
+        }
+        webkit::PolicyDecisionType::Response => {
+            let answer = decision.downcast_ref::<webkit::ResponsePolicyDecision>()?;
+            let response = answer.response()?;
+            let wasm = response.mime_type().is_some_and(|kind| kind == WASM);
+            (answer.is_main_frame_main_resource() && wasm).then(|| response.uri())?.map(Into::into)
+        }
+        _ => None,
+    }
 }
 
 /// The address a link clicked with the middle button, or with Ctrl held,

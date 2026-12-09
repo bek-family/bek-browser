@@ -106,3 +106,6 @@ It is not your default browser	U standart brauzeringiz emas
 Make it the default	Standart qilish
 The default browser is chosen in the desktop's settings	Standart brauzer tizim sozlamalarida tanlanadi
 Update to {version}	{version} versiyasiga yangilash
+Add to desktop	Ish stoliga chiqarish
+Remove from desktop	Ish stolidan olib tashlash
+{address} is a web page, not an app	{address} — ilova emas, veb-sahifa

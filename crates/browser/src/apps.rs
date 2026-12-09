@@ -19,7 +19,9 @@ use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
 pub use self::desk::{cache_folder, data_folder, locale};
+pub(crate) use self::desk::{home, xdg};
 pub use self::input::AppInput;
+use self::load::Loaded;
 pub use self::load::engine;
 use crate::language::Language;
 use crate::view::View;
@@ -44,16 +46,19 @@ pub type Waker = Arc<dyn Fn() + Send + Sync>;
 /// Where an app is in its life.
 enum State {
     /// Its component being fetched and compiled.
-    Loading(Receiver<Result<Vec<u8>, String>>),
+    Loading(Receiver<Result<Loaded, String>>),
     Running(Box<App>),
     Failed(String),
+    /// Its address answered with a web page: the tab shows it instead.
+    Page,
 }
 
 /// An app's tab.
 pub struct AppTab {
     uri: String,
     state: State,
-    /// Its title, once its manifest is read.
+    /// Its name and its title, once its manifest is read.
+    name: Option<String>,
     title: Option<String>,
     /// What a finger, or a held button, is doing to the page.
     drag: page::Drag,
@@ -146,7 +151,7 @@ impl AppTab {
 
     fn open_with(
         uri: &str,
-        coming: Receiver<Result<Vec<u8>, String>>,
+        coming: Receiver<Result<Loaded, String>>,
         allowed: Option<Vec<String>>,
         waker: Waker,
     ) -> Self {
@@ -155,6 +160,7 @@ impl AppTab {
         Self {
             uri: uri.to_owned(),
             state,
+            name: None,
             title: None,
             drag: page::Drag::default(),
             pressed: None,
@@ -196,8 +202,12 @@ impl AppTab {
             Err(TryRecvError::Disconnected) => Err("the app's loader stopped".to_owned()),
             Ok(component) => component,
         };
-        self.state = match component.and_then(|bytes| self.start(&bytes)) {
-            Ok(app) => State::Running(Box::new(app)),
+        self.state = match component {
+            Ok(Loaded::Page) => State::Page,
+            Ok(Loaded::Component(bytes)) => match self.start(&bytes) {
+                Ok(app) => State::Running(Box::new(app)),
+                Err(error) => State::Failed(error),
+            },
             Err(error) => State::Failed(error),
         };
         self.update();
@@ -254,7 +264,9 @@ impl AppTab {
                 let (document, images) = app.page();
                 page::draw(document, self.viewport, canvas, fonts, images);
             }
-            State::Loading(_) => draw_status(canvas, fonts, (dark, device, language), None),
+            State::Loading(_) | State::Page => {
+                draw_status(canvas, fonts, (dark, device, language), None);
+            }
             State::Failed(why) => draw_status(canvas, fonts, (dark, device, language), Some(why)),
         }
     }
@@ -273,6 +285,28 @@ impl AppTab {
     #[must_use]
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
+    }
+
+    /// The app's own name (`notes`), once its manifest is read.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// Why the app could not be opened, when it could not.
+    #[must_use]
+    pub fn failure(&self) -> Option<&str> {
+        match &self.state {
+            State::Failed(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    /// Whether its address turned out to be a web page's, not an app's:
+    /// its tab shows the page instead.
+    #[must_use]
+    pub fn is_page(&self) -> bool {
+        matches!(self.state, State::Page)
     }
 
     #[must_use]
@@ -311,6 +345,7 @@ impl AppTab {
         let manifest = Manifest::of_component(bytes).ok();
         let (locale, language) = locale();
         self.title = manifest.as_ref().map(|manifest| manifest.title(&language).to_owned());
+        self.name = manifest.as_ref().map(|manifest| manifest.name.clone());
         let waker = Arc::clone(&self.waker);
         let mut setup =
             desk::setup(manifest.as_ref(), self.allowed.as_deref(), (&locale, self.dark), waker);
@@ -423,7 +458,7 @@ mod tests {
         match &mut app.state {
             State::Running(app) => app.page().0.outline().join("\n"),
             State::Failed(why) => panic!("the app failed: {why}"),
-            State::Loading(_) => String::new(),
+            State::Loading(_) | State::Page => String::new(),
         }
     }
 

@@ -24,6 +24,9 @@
   <div class="item" data-control="downloads">
     <x-icon class="outlined">download</x-icon><span class="label">Downloads</span><span class="keys">Ctrl+J</span>
   </div>
+  <div class="item" data-control="desktop" id="desktop" hidden>
+    <x-icon class="outlined">apps</x-icon><span class="label" id="desktop-label"></span>
+  </div>
   <div class="separator"></div>
   <div class="item" data-control="update" id="update" hidden>
     <x-icon class="outlined">new_releases</x-icon><span class="label" id="update-label"></span>
@@ -36,5 +39,7 @@
   </div>
   <div hidden>
     <span id="word-update-to">Update to {version}</span>
+    <span id="word-on-desktop">Add to desktop</span>
+    <span id="word-off-desktop">Remove from desktop</span>
   </div>
 </div>

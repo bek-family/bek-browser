@@ -8,6 +8,7 @@ mod commands;
 mod events;
 mod find;
 mod keyboard;
+mod launchers;
 mod pages;
 mod pointer;
 mod popups;
@@ -23,6 +24,7 @@ use std::sync::Arc;
 
 use render::{Canvas, Fonts, Rect};
 
+pub(crate) use self::commands::next_zoom;
 pub use self::events::{Effect, Event, News, Outcome, Way};
 use crate::address::{self, BLANK};
 use crate::apps::{AppTab, Scratch, Waker};

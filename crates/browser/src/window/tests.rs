@@ -561,3 +561,131 @@ fn a_window_closed_while_another_stays_forgets_its_tabs_and_the_last_keeps_them(
     );
     let _ = std::fs::remove_file(file);
 }
+
+#[test]
+fn an_app_a_page_leads_to_opens_after_it_or_in_its_place_when_it_showed_nothing() {
+    let mut window = window(Some("https://bek.uz/"));
+    // Nothing answers there: the app's tab says so, the test reaches no site.
+    let (app, other) = ("http://127.0.0.1:9/todo.wasm", "http://127.0.0.1:9/app");
+    let led = News::App { uri: app.into(), here: false };
+    let opened = window.handle(Event::Page { tab: TabId(1), news: led }).effects;
+    assert_eq!(
+        opened,
+        [Effect::OpenApp(TabId(2)), Effect::Show(TabId(2)), Effect::FocusPage(TabId(2))]
+    );
+    assert!(window.shows_app(TabId(2)) && !window.shows_app(TabId(1)), "the page is kept");
+    assert_eq!(window.tabs().current().address, app);
+    window.handle(Event::Page { tab: TabId(1), news: News::Loading(true) });
+    let here = News::App { uri: other.into(), here: true };
+    let replaced = window.handle(Event::Page { tab: TabId(1), news: here }).effects;
+    assert_eq!(
+        replaced,
+        [
+            Effect::Close(TabId(1)),
+            Effect::OpenApp(TabId(1)),
+            Effect::Show(TabId(1)),
+            Effect::FocusPage(TabId(1))
+        ]
+    );
+    let tab = window.tabs().all().iter().find(|tab| tab.id == TabId(1)).unwrap().clone();
+    assert!(window.shows_app(TabId(1)) && !tab.loading && tab.address == other, "{tab:?}");
+}
+
+/// A server on this machine that answers every request with a web page.
+fn serving_a_page() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut line = String::new();
+            let _ = BufReader::new(&stream).read_line(&mut line);
+            let body = "<!doctype html><title>About app.wasm</title>";
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ =
+                stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(body.as_bytes()));
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn an_apps_address_that_answers_with_a_web_page_shows_the_page() {
+    let uri = format!("{}/blob/app.wasm", serving_a_page());
+    let mut window = window(Some(&uri));
+    assert!(window.shows_app(TabId(1)));
+    let started = std::time::Instant::now();
+    let effects = loop {
+        let effects = window.handle(Event::Tick).effects;
+        if !effects.is_empty() {
+            break effects;
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "no answer came");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(
+        effects,
+        [
+            Effect::Close(TabId(1)),
+            Effect::Open { tab: TabId(1), uri: uri.clone() },
+            Effect::Show(TabId(1)),
+            Effect::FocusPage(TabId(1))
+        ]
+    );
+    assert!(!window.shows_app(TabId(1)));
+    assert_eq!(window.tabs().current().address, uri);
+}
+
+/// What the menu's desktop item says, when it is shown.
+fn desktop_item(window: &Window) -> Option<String> {
+    let outline = window.popup_outline();
+    let item = outline.iter().find(|line| line.contains("div#desktop"))?;
+    if item.contains("hidden") {
+        return None;
+    }
+    let label = outline.iter().position(|line| line.contains("span#desktop-label"))?;
+    // `#132 "Add to desktop"`: the text node after the label.
+    let text = outline.get(label + 1)?.split_once('"')?.1;
+    Some(text.trim_end_matches('"').to_owned())
+}
+
+#[test]
+fn an_app_goes_on_the_desktop_from_the_menu_into_a_window_of_its_own_and_comes_off() {
+    let folder = std::env::temp_dir().join(format!("bek-window-desktop-{}", std::process::id()));
+    let desktop = crate::desktop::Desktop::in_folder(&folder, "/usr/bin/bek-browser");
+    let counter = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/apps/counter.wasm");
+    let uri = format!("file://{counter}");
+    let mut window = window(Some("https://example.com/"));
+    window.profile_mut().desktop = desktop.clone();
+    click(&mut window, (1175.0, 62.0));
+    assert_eq!(desktop_item(&window), None, "a site is no app");
+    window.handle(Event::PopupClosed);
+    let open_counter = |window: &mut Window| {
+        window.handle(Event::Open(vec![uri.clone()]));
+        let started = std::time::Instant::now();
+        while window.tabs().current().title != "Counter" {
+            assert!(started.elapsed() < std::time::Duration::from_secs(120), "no counter");
+            window.handle(Event::Tick);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        drawn(window);
+        window.tabs().current().id
+    };
+    let tab = open_counter(&mut window);
+    click(&mut window, (1175.0, 62.0));
+    assert_eq!(desktop_item(&window).as_deref(), Some("Add to desktop"));
+    let put = window.command(Command::Desktop);
+    assert_eq!(put[0], Effect::LaunchApp(uri.clone()), "{put:?}");
+    assert!(put.contains(&Effect::Close(tab)) && !window.shows_app(tab), "its tab gives way");
+    assert!(desktop.has(&uri));
+    open_counter(&mut window);
+    click(&mut window, (1175.0, 62.0));
+    assert_eq!(desktop_item(&window).as_deref(), Some("Remove from desktop"));
+    assert_eq!(window.command(Command::Desktop), []);
+    assert!(!desktop.has(&uri));
+    let _ = std::fs::remove_dir_all(folder);
+}

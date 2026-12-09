@@ -1,6 +1,8 @@
 //! The browser on Linux: a GTK 4 application whose windows hold the bar,
-//! drawn by Bek's engine, over WebKitGTK's pages, one a tab.
+//! drawn by Bek's engine, over WebKitGTK's pages, one a tab; and an app's
+//! own window, apart from the browser's, for `--app`.
 
+mod app_window;
 mod apps;
 mod downloads;
 mod input;
@@ -75,6 +77,39 @@ pub fn run(arguments: &[String], alone: bool) -> bool {
     given.extend(arguments.iter().cloned());
     let status = application.run_with_args(&given);
     status == glib::ExitCode::SUCCESS && !failed.get()
+}
+
+/// The app `options` name (`--app`) run in a window of its own until it
+/// closes: whether all went well. Started while it runs, it brings its
+/// window to the front instead.
+#[must_use]
+pub fn run_app(options: &Options) -> bool {
+    app_window::run(options)
+}
+
+/// The browser started again with `arguments`, as another program starts
+/// it — through the desktop, so that the window it opens comes to the
+/// front: the browser running opens the addresses it is given; `--app`
+/// opens an app's own window.
+pub(crate) fn launch(arguments: &[&str]) {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let mut line = glib::shell_quote(&program).to_string_lossy().into_owned();
+    for argument in arguments {
+        line.push(' ');
+        line.push_str(&glib::shell_quote(argument).to_string_lossy());
+    }
+    // A desktop entry's `%` begins a field code.
+    let line = line.replace('%', "%%");
+    let flags = gio::AppInfoCreateFlags::SUPPORTS_STARTUP_NOTIFICATION;
+    let launched = gio::AppInfo::create_from_commandline(&line, None, flags).and_then(|program| {
+        let context = gtk::gdk::Display::default().map(|display| display.app_launch_context());
+        program.launch(&[], context.as_ref())
+    });
+    if let Err(error) = launched {
+        eprintln!("bek-browser: {error}");
+    }
 }
 
 /// The browser's first window opened on what `options` say — and the

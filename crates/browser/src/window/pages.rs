@@ -18,6 +18,7 @@ impl Window {
                 self.open_page(tab, &uri)
             }
             News::CloseRequested => self.close_tab(id),
+            News::App { uri, here } => self.app_from_page(id, &uri, here),
             News::Asks { id: asked, permission } => {
                 self.ask(id, asked, Question::Permission(permission));
                 Vec::new()
@@ -102,6 +103,25 @@ impl Window {
             News::AppLink(link) => tab.app_link = link.filter(|link| crate::address::is_app(link)),
             _ => {}
         }
+    }
+
+    /// The app a page led to opened: in its tab, in place of the page,
+    /// when `here`; else in a tab after it, in front.
+    fn app_from_page(&mut self, page: TabId, uri: &str, here: bool) -> Vec<Effect> {
+        let mut effects = self.close_find();
+        let tab = if here {
+            if let Some(tab) = self.tabs.get_mut(page) {
+                tab.shows_app(uri);
+            }
+            self.forget_page(page);
+            effects.push(Effect::Close(page));
+            page
+        } else {
+            self.tabs.open_after(page, uri, true)
+        };
+        effects.extend(self.open_app(tab, uri));
+        effects.extend([Effect::Show(tab), Effect::FocusPage(tab)]);
+        effects
     }
 
     /// The page the platform made for a page of `opener`'s, a tab just

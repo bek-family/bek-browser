@@ -218,16 +218,9 @@ impl Shell {
                 glib::idle_add_local_once(tick_all);
             }
             Effect::ClearSiteData => settings::clear_site_data(),
-            Effect::MakeDefault => {
-                settings::make_default();
-                let default = settings::default_browser();
-                glib::idle_add_local_once(move || {
-                    for shell in all() {
-                        shell.send(Event::DefaultBrowser(default));
-                    }
-                });
-            }
+            Effect::MakeDefault => make_default(),
             Effect::Window(button) => self.window_button(button),
+            Effect::LaunchApp(target) => crate::launch(&["--app", &target]),
             Effect::Cursor(cursor) => self.bar.set_cursor_from_name(Some(cursor_name(cursor))),
             _ => {}
         }
@@ -273,6 +266,18 @@ impl Shell {
             WindowButton::Close => self.window.close(),
         }
     }
+}
+
+/// The browser made the desktop's default, and each window told whether
+/// it is now.
+fn make_default() {
+    settings::make_default();
+    let default = settings::default_browser();
+    glib::idle_add_local_once(move || {
+        for shell in all() {
+            shell.send(Event::DefaultBrowser(default));
+        }
+    });
 }
 
 fn go(page: &webkit::WebView, way: Way) {

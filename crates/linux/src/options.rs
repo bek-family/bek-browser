@@ -8,7 +8,7 @@ use crate::Theme;
 
 /// How the browser is started.
 pub const USAGE: &str = "usage: bek-browser [address…] [--private] [--theme system|light|dark] \
-                         [--shot out.png] [--shots folder]";
+                         [--shot out.png] [--shots folder] | bek-browser --app name|address";
 
 /// What the browser was started with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,6 +24,10 @@ pub struct Options {
     pub theme: Theme,
     /// A private window: nothing it visits kept.
     pub private: bool,
+    /// An app to open in a window of its own, apart from the browser's,
+    /// as its entry among the desktop's apps opens it: an installed app's
+    /// name, or an app's address.
+    pub app: Option<String>,
 }
 
 impl Options {
@@ -46,6 +50,10 @@ impl Options {
                     options.shots = Some(PathBuf::from(folder));
                 }
                 "--private" => options.private = true,
+                "--app" => {
+                    let app = arguments.next().ok_or("--app names an app, or its address")?;
+                    options.app = Some(app);
+                }
                 "--theme" => {
                     let name = arguments.next().ok_or("--theme is system, light or dark")?;
                     options.theme = Theme::named(&name).ok_or(format!("no theme {name}"))?;
@@ -95,6 +103,13 @@ mod tests {
         assert!(options.private && options.alone());
         assert_eq!(options.shot, Some(PathBuf::from("out.png")));
         assert_eq!(options.theme, Theme::Dark);
+    }
+
+    #[test]
+    fn an_app_of_its_own_is_named_after_app() {
+        let options = parsed(&["--app", "notes", "--theme", "light"]).unwrap();
+        assert_eq!(options.app.as_deref(), Some("notes"));
+        assert!(parsed(&["--app"]).unwrap_err().contains("--app"));
     }
 
     #[test]

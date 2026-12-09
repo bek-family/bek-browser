@@ -6,10 +6,12 @@
 //! is told.
 
 pub mod address;
+pub mod app_window;
 pub mod apps;
 pub mod blocking;
 pub mod bookmarks;
 pub mod chrome;
+pub mod desktop;
 pub mod downloads;
 pub mod error_page;
 pub mod field;

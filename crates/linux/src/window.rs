@@ -185,7 +185,7 @@ fn follow_window(shell: &Rc<Shell>) {
 
 /// How much larger than 96 dots an inch the desktop draws text: its text
 /// scaling, from Xft's DPI in 1024ths (-1, or nothing sensible: 1).
-fn text_scale(xft_dpi: i32) -> f32 {
+pub(crate) fn text_scale(xft_dpi: i32) -> f32 {
     /// What Xft's DPI is at a text scaling of 1: 96 dots, in 1024ths.
     const NORMAL: f32 = 96.0 * 1024.0;
     let scale = xft_dpi as f32 / NORMAL;

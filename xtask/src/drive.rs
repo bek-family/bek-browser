@@ -11,7 +11,11 @@
 //! wheel, down; up for less than 0), `wait MS`, `shot NAME` (into
 //! `target/try/NAME.png`), `windows` (the names of the windows shown),
 //! `run ARGUMENT…` (the browser started again, as another program starts
-//! it: the one running opens what it is given).
+//! it: the one running opens what it is given), `start ARGUMENT…` (the
+//! same, not waited for: an app's own window, `start --app NAME`),
+//! `screen NAME` (the whole screen saved, with every window on it, by
+//! ffmpeg) and `at X Y` (a click at a place of the screen's, not the
+//! bar's: in another window).
 //!
 //! `--serve` serves `target/serve` over HTTP on this machine for the run
 //! (Python's `http.server`): the test pages and apps, and a store's
@@ -61,6 +65,8 @@ struct Session {
     raw: PathBuf,
     out: PathBuf,
     taken: usize,
+    /// What `start` started, ended with the run.
+    started: Vec<Child>,
 }
 
 pub fn run(arguments: &[String]) -> Result {
@@ -161,7 +167,21 @@ impl Session {
         let (window, pid, origin) = found(&display, &raw)?;
         sleep(START);
         let taken = 0;
-        Ok(Self { xvfb, bus, browser, environment, display, window, pid, origin, raw, out, taken })
+        let started = Vec::new();
+        Ok(Self {
+            xvfb,
+            bus,
+            browser,
+            environment,
+            display,
+            window,
+            pid,
+            origin,
+            raw,
+            out,
+            taken,
+            started,
+        })
     }
 
     fn step(&mut self, step: &str) -> Result {
@@ -187,6 +207,9 @@ impl Session {
             }
             ("shot", [name]) => self.shot(name),
             ("run", arguments) => self.run_again(arguments),
+            ("start", arguments) => self.start_again(arguments),
+            ("screen", [name]) => self.screen(name),
+            ("at", [x, y]) => self.xdo(&["mousemove", x, y, "click", "1"]),
             ("windows", []) => {
                 let names = xdotool(&self.display, &["search", "--onlyvisible", "--name", "."]);
                 for window in names?.lines() {
@@ -253,7 +276,41 @@ impl Session {
         Ok(())
     }
 
+    /// The browser started again with `arguments`, not waited for: an
+    /// app's own window, which runs until the run ends.
+    fn start_again(&mut self, arguments: &[&str]) -> Result {
+        let child = Command::new(root().join("target/debug/bek-browser"))
+            .args(arguments)
+            .envs(self.environment.iter().map(|(name, value)| (name, value)))
+            .stderr(Stdio::null())
+            .spawn()?;
+        self.started.push(child);
+        sleep(START);
+        Ok(())
+    }
+
+    /// The whole screen saved as `NAME.png`, every window on it.
+    fn screen(&self, name: &str) -> Result {
+        let out = self.out.join(format!("{name}.png"));
+        let status = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-y", "-f", "x11grab", "-video_size"])
+            .arg(SCREEN.rsplit_once('x').map_or(SCREEN, |(size, _)| size))
+            .args(["-i", &self.display, "-frames:v", "1"])
+            .arg(&out)
+            .status()
+            .map_err(|error| format!("ffmpeg: {error}"))?;
+        if !status.success() {
+            return Err(format!("ffmpeg: {status}").into());
+        }
+        println!("{}", out.display());
+        Ok(())
+    }
+
     fn end(mut self) {
+        for mut child in self.started.drain(..) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         let _ = Command::new("kill").arg(&self.pid).status();
         let _ = self.browser.wait();
         let _ = self.bus.kill();

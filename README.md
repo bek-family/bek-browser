@@ -44,7 +44,9 @@ the language of the browser's own pages (English, Uzbek, Russian), what a
 start opens, and clearing history and sites' data. B6 packed it: a `.deb`
 and a Flatpak, a desktop entry and an icon, one browser that takes the
 links other programs open, the default browser when asked, and a check for
-newer releases. How to use it: [`docs/guide.md`](docs/guide.md). The plan and the sprints are in Uzbek:
+newer releases. Since then: apps open from any site's address or link, and
+go on the desktop in windows of their own. How to use it:
+[`docs/guide.md`](docs/guide.md). The plan and the sprints are in Uzbek:
 [`docs/plan.md`](docs/plan.md), [`docs/sprints.md`](docs/sprints.md).
 
 | Sprint | What |
@@ -89,7 +91,15 @@ An app is installed only as the index lists it — its size, SHA-256,
 publisher and manifest — kept in `~/.local/share/bek-browser/packages`, and
 opened as `bek://<name>`; its own page says what it may do, each a switch.
 A site names its own app with `<link rel="bek-app" href="…wasm">`, and the
-address field offers to open it.
+address field offers to open it; a link to an app's component, or a server
+answering with one (`application/wasm`), opens the app instead of
+downloading it.
+
+An app — installed, or opened from any address — can be put among the
+desktop's apps (**Add to desktop**, in the menu or on its page): an entry in
+`~/.local/share/applications` with its own icon, which opens it in a window
+of its own, apart from the browser's (`bek-browser --app <name or address>`),
+named as its entry so that the desktop shows it as that app.
 
 ## What the browser keeps
 

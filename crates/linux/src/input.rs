@@ -146,7 +146,7 @@ fn focus(shell: &Rc<Shell>, method: gtk::IMMulticontext) {
 /// The key a shortcut is pressed with. With Ctrl or Alt held, a letter
 /// another layout gives (Cyrillic `е` where `t` is) is read as the first
 /// layout's, so that Ctrl+T opens a tab whatever the keyboard types.
-fn shortcut_key(
+pub(crate) fn shortcut_key(
     controller: &gtk::EventControllerKey,
     keyval: gdk::Key,
     keycode: u32,
@@ -191,7 +191,7 @@ fn key(keyval: gdk::Key) -> Option<Key> {
     Some(key)
 }
 
-fn modifiers(state: gdk::ModifierType) -> Modifiers {
+pub(crate) fn modifiers(state: gdk::ModifierType) -> Modifiers {
     Modifiers {
         control: state.contains(gdk::ModifierType::CONTROL_MASK),
         shift: state.contains(gdk::ModifierType::SHIFT_MASK),

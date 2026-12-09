@@ -71,6 +71,13 @@ impl Tab {
         }
     }
 
+    /// The tab made to show the app at `address` in place of its page:
+    /// what the page said of itself forgotten.
+    pub fn shows_app(&mut self, address: &str) {
+        let (zoom, icon_serial) = (self.zoom, self.icon_serial + 1);
+        *self = Self { icon_serial, zoom, ..Self::new(self.id, address) };
+    }
+
     /// What its tab says: its title, else its address while it has none;
     /// `None` for a blank page, which the bar calls a new tab.
     #[must_use]

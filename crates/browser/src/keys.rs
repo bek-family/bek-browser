@@ -38,6 +38,9 @@ pub enum Command {
     Inspect,
     /// The page in front kept as a bookmark, or let go.
     Bookmark,
+    /// The app in front put among the desktop's apps, in a window of its
+    /// own, or taken off them.
+    Desktop,
 }
 
 /// The shortcut `key` with `modifiers` is, if any. These are the keys

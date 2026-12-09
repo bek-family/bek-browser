@@ -84,6 +84,12 @@ impl Window {
         if !address::is_app(uri) {
             return vec![Effect::Open { tab, uri: uri.to_owned() }];
         }
+        self.open_app(tab, uri)
+    }
+
+    /// The app at `uri` (one installed, by its name, or a component) made
+    /// for `tab`, whatever its address looks like: a server said it is one.
+    pub(super) fn open_app(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
         let waker = Arc::clone(&self.waker);
         let profile = self.profile.borrow();
         let app = match address::installed_app(uri) {
@@ -170,8 +176,29 @@ impl Window {
         self.settings_tabs.remove(&tab);
     }
 
+    /// The tabs whose address turned out to be a web page's, not an app's,
+    /// made to show the page.
+    fn pages_instead(&mut self) -> Vec<Effect> {
+        let pages: Vec<TabId> =
+            self.apps.iter().filter(|(_, app)| app.is_page()).map(|(tab, _)| *tab).collect();
+        let front = self.tabs.current().id;
+        let mut effects = Vec::new();
+        for tab in pages {
+            let Some(app) = self.apps.remove(&tab) else {
+                continue;
+            };
+            let uri = app.uri().to_owned();
+            effects.extend([Effect::Close(tab), Effect::Open { tab, uri }, Effect::Show(tab)]);
+            if tab == front {
+                effects.push(Effect::FocusPage(tab));
+            }
+        }
+        effects
+    }
+
     /// The apps woken: a component come is started, the app in front
-    /// answers what it has to; their titles kept on their tabs.
+    /// answers what it has to; their titles kept on their tabs. An address
+    /// that was a web page's shows it.
     pub(super) fn tick(&mut self) -> Outcome {
         let polled = self.profile_mut().store.poll();
         let checked = self.profile_mut().updates.poll();
@@ -196,7 +223,9 @@ impl Window {
                 tab.title = title;
             }
         }
-        Outcome::taken(self.open_requests())
+        let mut effects = self.pages_instead();
+        effects.extend(self.open_requests());
+        Outcome::taken(effects)
     }
 
     /// The addresses apps asked to open, each in a tab after its app's.

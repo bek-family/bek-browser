@@ -1,7 +1,7 @@
 use super::*;
 
 /// Every page of the browser's own, and the words its code writes.
-const PAGES: [&str; 19] = [
+const PAGES: [&str; 20] = [
     include_str!("../../ui/app-status.html"),
     include_str!("../../ui/chrome.html"),
     include_str!("../../ui/download.html"),
@@ -21,6 +21,7 @@ const PAGES: [&str; 19] = [
     crate::error_page::UNTRUSTED,
     crate::error_page::UNTRUSTED_WHY,
     crate::apps::NOT_INSTALLED,
+    crate::app_window::NOT_AN_APP,
 ];
 
 /// What is shown as it is in every language: keys, names, numbers.

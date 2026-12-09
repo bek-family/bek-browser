@@ -71,6 +71,7 @@ impl Window {
 
     /// The open popup made to show the window as it is now.
     pub(super) fn refresh_popup(&mut self) {
+        let launcher = self.launcher();
         let Some(popup) = &mut self.popup else {
             return;
         };
@@ -81,7 +82,11 @@ impl Window {
                     crate::updates::State::Available(release) => Some(release.version.as_str()),
                     _ => None,
                 };
-                popup.show_zoom(self.tabs.current().zoom).and_then(|()| popup.show_update(version))
+                let on_desktop = launcher.map(|app| profile.desktop.has(&app.target));
+                popup
+                    .show_zoom(self.tabs.current().zoom)
+                    .and_then(|()| popup.show_update(version))
+                    .and_then(|()| popup.show_desktop(on_desktop))
             }
             Kind::Downloads => popup.show_downloads(self.downloads.all()),
             Kind::Suggestions => popup.show_suggestions(&self.suggestions, self.selected),

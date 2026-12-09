@@ -59,6 +59,13 @@ impl Shelf {
         self.folder.join("packages").join(format!("{name}.wasm"))
     }
 
+    /// The URI `name`'s package is opened from, when it is installed.
+    #[must_use]
+    pub fn source(&self, name: &str) -> Option<String> {
+        self.find(name)?;
+        Some(format!("file://{}", self.package(name).display()))
+    }
+
     /// `app` kept, in the place of the one of its name.
     ///
     /// # Errors

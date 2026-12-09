@@ -9,11 +9,35 @@ use crate::start::Action;
 use crate::tabs::TabId;
 
 impl Window {
+    /// Remove pressed on the app `name`'s page: the second time, the app
+    /// removed, with what it kept and its entry on the desktop.
+    fn remove_app(&mut self, name: &str) {
+        if !self.start_page.press_remove() {
+            return;
+        }
+        let mut profile = self.profile_mut();
+        profile.store.remove(name);
+        if let Err(error) = profile.desktop.remove(name) {
+            eprintln!("bek-browser: {error}");
+        }
+        drop(profile);
+        self.start_page.open_details(None);
+    }
+
+    /// The start page in `tab` left for `uri`: an app's, or a site's.
+    fn go_from_start(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
+        if let Some(shown) = self.tabs.get_mut(tab) {
+            uri.clone_into(&mut shown.address);
+        }
+        self.load_in(tab, uri)
+    }
+
     /// The start page made to show the store as it is now.
     pub(super) fn show_start(&mut self) {
         let profile = self.profile.borrow();
         let history = self.own_history.as_ref().unwrap_or(&profile.history);
-        if let Err(error) = self.start_page.show(&profile.store, (history, &profile.bookmarks)) {
+        let sites = (history, &profile.bookmarks);
+        if let Err(error) = self.start_page.show(&profile.store, sites, &profile.desktop) {
             eprintln!("bek-browser: {error}");
         }
         drop(profile);
@@ -54,19 +78,8 @@ impl Window {
     /// What a click on the start page does.
     fn act_on_start(&mut self, tab: TabId, action: Action) -> Vec<Effect> {
         let effects = match action {
-            Action::Open(name) => {
-                let uri = format!("{}{name}", address::APP);
-                if let Some(shown) = self.tabs.get_mut(tab) {
-                    shown.address.clone_from(&uri);
-                }
-                self.load_in(tab, &uri)
-            }
-            Action::Visit(uri) => {
-                if let Some(shown) = self.tabs.get_mut(tab) {
-                    shown.address.clone_from(&uri);
-                }
-                self.load_in(tab, &uri)
-            }
+            Action::Open(name) => self.go_from_start(tab, &format!("{}{name}", address::APP)),
+            Action::Visit(uri) => self.go_from_start(tab, &uri),
             Action::Install(name) => {
                 self.profile_mut().store.install(&name);
                 Vec::new()
@@ -84,10 +97,11 @@ impl Window {
                 Vec::new()
             }
             Action::Remove(name) => {
-                if self.start_page.press_remove() {
-                    self.profile_mut().store.remove(&name);
-                    self.start_page.open_details(None);
-                }
+                self.remove_app(&name);
+                Vec::new()
+            }
+            Action::Desktop(name) => {
+                self.toggle_desktop_of(&name);
                 Vec::new()
             }
         };

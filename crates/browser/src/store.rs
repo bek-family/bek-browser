@@ -132,8 +132,7 @@ impl Store {
     /// The URI `name`'s package is opened from, when it is installed.
     #[must_use]
     pub fn source(&self, name: &str) -> Option<String> {
-        self.shelf.find(name)?;
-        Some(format!("file://{}", self.shelf.package(name).display()))
+        self.shelf.source(name)
     }
 
     /// `name` installed (or updated) as the index lists it.

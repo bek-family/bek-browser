@@ -1,13 +1,15 @@
 //! The start page a new tab opens on (`bek://start`): the apps installed,
 //! as tiles that open them; what the store offers, a row each with what
 //! can be done (install, open, update); and, for an app installed, its own
-//! page — what it may do, each a switch, and the way to remove it. A page
-//! of Bek's engine (`ui/start.html`), drawn by the browser.
+//! page — what it may do, each a switch, the way to put it among the
+//! desktop's apps, and the way to remove it. A page of Bek's engine
+//! (`ui/start.html`), drawn by the browser.
 
 use page::dom::NodeId;
 use render::{Canvas, Fonts};
 
 use crate::bookmarks::Bookmarks;
+use crate::desktop::Desktop;
 use crate::history::{History, bare};
 use crate::input::Cursor;
 use crate::language::Language;
@@ -48,6 +50,8 @@ pub enum Action {
     },
     /// The app removed, with what it kept (asked twice).
     Remove(String),
+    /// The app put among the desktop's apps, or taken off them.
+    Desktop(String),
 }
 
 /// The page, and whose own page it shows, if any.
@@ -88,12 +92,18 @@ impl StartPage {
         Ok(())
     }
 
-    /// The page made to show `store` as it is now.
+    /// The page made to show `store` as it is now, and which apps are on
+    /// the `desktop`.
     ///
     /// # Errors
     ///
     /// When a word is too long for a document to hold.
-    pub fn show(&mut self, store: &Store, sites: (&History, &Bookmarks)) -> Result<(), Error> {
+    pub fn show(
+        &mut self,
+        store: &Store,
+        sites: (&History, &Bookmarks),
+        desktop: &Desktop,
+    ) -> Result<(), Error> {
         let details = self.details.clone().and_then(|name| store.find(&name).cloned());
         if details.is_none() {
             self.details = None;
@@ -111,7 +121,8 @@ impl StartPage {
             history.recent(RECENT).into_iter().map(|v| (v.uri.as_str(), v.label())).collect();
         self.show_sites(("recent", "recent-section"), &recent)?;
         if let Some(app) = details {
-            self.show_details(&app)?;
+            let on_desktop = desktop.has(&app.name);
+            self.show_details(&app, on_desktop)?;
         }
         Ok(())
     }
@@ -142,6 +153,7 @@ impl StartPage {
             "home" => Action::Home,
             "visit" => Action::Visit(self.view.document.get_attribute(node, "data-uri")?),
             "remove" => Action::Remove(app()?),
+            "desktop" => Action::Desktop(app()?),
             "need" => {
                 let need = self.view.document.get_attribute(node, "data-need")?;
                 let on = self.view.document.get_attribute(node, "data-on").is_none();
@@ -255,7 +267,7 @@ impl StartPage {
         Ok(listing)
     }
 
-    fn show_details(&mut self, app: &Installed) -> Result<(), Error> {
+    fn show_details(&mut self, app: &Installed, on_desktop: bool) -> Result<(), Error> {
         let page = self.view.find("details")?;
         self.view.document.set_attribute(page, "data-app", &app.name)?;
         let meta = self.view.words("word-meta")?.replace("{version}", &app.version);
@@ -271,6 +283,10 @@ impl StartPage {
         let (open, remove) = (self.view.find("details-open")?, self.view.find("details-remove")?);
         let open_words = self.view.words("word-open")?;
         self.view.write(open, &open_words)?;
+        let desktop = self.view.find("details-desktop")?;
+        let words = if on_desktop { "word-off-desktop" } else { "word-on-desktop" };
+        let desktop_words = self.view.words(words)?;
+        self.view.write(desktop, &desktop_words)?;
         let sure = if self.removing { "word-remove-sure" } else { "word-remove" };
         let remove_words = self.view.words(sure)?;
         self.view.write(remove, &remove_words)?;
@@ -357,7 +373,7 @@ impl StartPage {
 }
 
 /// The colour an app's name picks.
-fn tint(name: &str) -> &'static str {
+pub(crate) fn tint(name: &str) -> &'static str {
     let picked =
         name.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(usize::from(byte)));
     TINTS[picked % TINTS.len()]

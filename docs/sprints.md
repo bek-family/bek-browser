@@ -269,6 +269,49 @@ the default" (`mimeapps.list`), "Download".
 (`.deb` va `.flatpak` bilan) chiqarish va Flathub'ga yuborish —
 yangilanish tekshiruvi release chiqqach ishlaydi.
 
+## B6.1 — Ilovalar ish stolida; masofaviy `.wasm`
+
+Egasining so'rovi (2026-12-09): brauzerdan o'rnatilgan ilova PWA kabi
+ish stoliga o'z ikoni bilan chiqsin va desktop ilovadek ishlasin; masofaviy
+`.wasm` fayllar ham ochilsin.
+
+| ID | Ish |
+|---|---|
+| B6.1-1 | Sahifadagi `.wasm` havolasi va `application/wasm` javobi ilova bo'lib ochiladi |
+| B6.1-2 | "Add to desktop": `.desktop` yozuvi, ikon, ilovaning o'z oynasi (`--app`) |
+
+**Holati (2026-12-09): yopildi.** Manzil qatoriga yozilgan masofaviy
+`.wasm` avval ham ochilardi; endi sahifadagi havola ham: WebKit'ning
+`decide-policy`'sida odam bosgan havola (yoki forma) `.wasm`'ga borsa,
+yoki server `application/wasm` bilan javob bersa, WebKit uni yuklab olmaydi
+— yadro `News::App` bilan ilovani sahifadan keyingi yangi varaqda ochadi
+(sahifa hech narsa ko'rsatmagan bo'lsa — o'sha varaqning o'zida).
+Yuklovchi endi baytlarni tekshiradi (`\0asm`); `.wasm` manzil veb-sahifa
+bilan javob bersa (GitHub'ning fayl sahifasi), varaq o'sha sahifani
+ko'rsatadi va undagi "Raw" havolasi ilovani ochadi. "Add to desktop":
+ilova varag'ida menyu bandi (maxfiy oynada yo'q) va o'rnatilgan ilova
+sahifasida tugma; `crate::desktop` `~/.local/share/applications`ga
+`io.github.bek_family.Browser.app_<nom>.desktop` (manzil uchun — FNV-1a
+xeshi) va `bek-browser/icons/`ga SVG ikon (harfi, start sahifadagi rangi)
+yozadi; menyudan qo'shilganda ilova o'z oynasida ochiladi, varag'i
+yopiladi; "Remove from desktop" va ilovani o'chirish yozuvni oladi.
+`bek-browser --app <nom yoki manzil>`: alohida `GApplication`, ID va
+prgname yozuv nomi bilan bir xil — ish stoli uni o'sha ilova deb
+ko'rsatadi, ikkinchi ishga tushirish oynani oldinga chiqaradi; GTK
+`HeaderBar` (ilova nomi, Orqaga), yadroning `AppWindow`'i chizadi;
+Alt+Left, Ctrl+R, Ctrl+±/0, Ctrl+W; ilova ochmoqchi bo'lgan manzillar
+brauzerga beriladi. Flatpak'ga `xdg-data/applications:create` ruxsati,
+yozuv `flatpak run … --app` bilan. `cargo xtask try`'ga `start ARG…`,
+`screen NAME` (butun ekran, ffmpeg), `at X Y` qadamlari. Sinov: 113 + 6
+unit test; real oynada (Xvfb): `.wasm` havola, kengaytmasiz
+`application/wasm` havola, GitHub-simon sahifa va uning "Raw" havolasi,
+yangi varaqqa yozilgan kengaytmasiz manzil; do'kon sahifasidagi tugma
+(yozuv va ikon fayllari), `--app counter` oynasi (bosish, zoom, ikkinchi
+ishga tushirish, Ctrl+W, qorong'u mavzu, o'rnatilmagan ilova), menyudan
+masofaviy ilovani qo'shish (varaq yopilib, oyna ochildi).
+
+**Ochiq qolganlar:** yo'q.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism

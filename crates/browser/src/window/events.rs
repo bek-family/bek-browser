@@ -103,6 +103,14 @@ pub enum News {
     Created,
     /// A link to open in a tab behind it (a middle or Ctrl click).
     OpenBehind(String),
+    /// A Bek app it led to — a link to a component clicked, or a server
+    /// answering with one — which the platform's window did not load: the
+    /// app opened in the tab itself when the page had shown nothing yet
+    /// (`here`), else in a tab after it, the page kept.
+    App {
+        uri: String,
+        here: bool,
+    },
     /// It asks to be closed (`window.close()`).
     CloseRequested,
 }
@@ -202,6 +210,9 @@ pub enum Effect {
     ClearSiteData,
     /// What a window button does: minimize, maximize or restore, close.
     Window(WindowButton),
+    /// The app `target` names (an installed app's name, or an app's
+    /// address) opened in a window of its own: `bek-browser --app`.
+    LaunchApp(String),
     /// The mouse pointer's look over the bar.
     Cursor(Cursor),
 }
