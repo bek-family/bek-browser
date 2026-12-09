@@ -62,15 +62,25 @@ go on the desktop in windows of their own. How to use it:
 
 ## Installing
 
+The packages are on the
+[releases page](https://github.com/bek-family/bek-browser/releases):
+
 ```sh
-./install.sh                                     # from this checkout, in ~/.local, no sudo
-./install.sh --deb                               # from this checkout, as a Debian package
-sudo apt install ./bek-browser_0.1.0_amd64.deb   # Debian 14, Ubuntu 26.04
-flatpak install --user bek-browser.flatpak       # any distribution
+sudo apt install ./bek-browser_0.1.0_amd64.deb      # Debian 14, Ubuntu 26.04
+flatpak install --user bek-browser-0.1.0.flatpak    # any distribution
 ```
 
-`cargo xtask deb` and `cargo xtask flatpak` build them (below). The guide
-says the rest: [`docs/guide.md`](docs/guide.md).
+The `.deb` needs GTK 4.20, WebKitGTK 2.50 and glibc 2.43 or newer; older
+systems take the Flatpak, which runs on GNOME's runtime 50 from Flathub.
+From this checkout:
+
+```sh
+./install.sh                                     # in ~/.local, no sudo
+./install.sh --deb                               # as a Debian package
+```
+
+`cargo xtask deb` and `cargo xtask flatpak` build the packages (below).
+The guide says the rest: [`docs/guide.md`](docs/guide.md).
 
 ## The store
 

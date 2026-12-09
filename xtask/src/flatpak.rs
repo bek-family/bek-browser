@@ -12,6 +12,8 @@ use std::process::Command;
 use crate::{Result, root};
 
 const ID: &str = "io.github.bek_family.Browser";
+/// Flathub, whose GNOME runtime the bundle runs on.
+const RUNTIME_REPO: &str = "--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo";
 /// Where the build finds the vendored crates.
 const VENDOR: &str = "/run/build/bek-browser/vendor";
 
@@ -25,6 +27,7 @@ pub fn run() -> Result {
         &["run", "--no-documents-portal", "org.flatpak.Builder", "--user", "--force-clean"],
         &[
             "--disable-rofiles-fuse".to_owned(),
+            format!("--jobs={}", jobs()),
             format!("--repo={}", out.join("repo").display()),
             format!("--state-dir={}", out.join("state").display()),
             out.join("build").display().to_string(),
@@ -32,13 +35,22 @@ pub fn run() -> Result {
         ],
     )?;
     let bundle = out.join("bek-browser.flatpak");
+    // Where the runtime comes from, for a machine that has not got it:
+    // `flatpak install` offers to add Flathub.
     run_tool(
         "flatpak",
-        &["build-bundle"],
+        &["build-bundle", RUNTIME_REPO],
         &[out.join("repo").display().to_string(), bundle.display().to_string(), ID.to_owned()],
     )?;
     println!("{}", bundle.display());
     Ok(())
+}
+
+/// How many of the build's jobs run at once: a quarter of the processors,
+/// as the release build optimizes each crate whole (LTO, one codegen
+/// unit), each job holding a lot of memory.
+fn jobs() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| (count.get() / 4).max(1))
 }
 
 /// The crates vendored into `out`'s `vendor`, and cargo's configuration

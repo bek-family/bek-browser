@@ -29,8 +29,9 @@ modules:
     buildsystem: simple
     build-commands:
       # Flathub's Rust for this runtime may be a release behind the one the
-      # crates name (rust-toolchain.toml); they build with it.
-      - cargo --offline build --release --locked --ignore-rust-version -p bek-browser
+      # crates name (rust-toolchain.toml); they build with it, as many at
+      # once as flatpak-builder says.
+      - cargo --offline build --release --locked --ignore-rust-version -j "$FLATPAK_BUILDER_N_JOBS" -p bek-browser
       - install -Dm755 target/release/bek-browser /app/bin/bek-browser
       - install -Dm644 packaging/io.github.bek_family.Browser.desktop /app/share/applications/io.github.bek_family.Browser.desktop
       - install -Dm644 packaging/io.github.bek_family.Browser.svg /app/share/icons/hicolor/scalable/apps/io.github.bek_family.Browser.svg
