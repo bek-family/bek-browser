@@ -504,6 +504,34 @@ oynada caret yo'q.
 
 **Ochiq qolganlar:** yo'q.
 
+## B6.7 — 0.1.0 release
+
+Egasining so'rovi (2026-12-09): "release qilchi qayta yig'ib" — `.deb`ni
+boshqa qurilmada sinash uchun.
+
+**Holati (2026-12-09): yopildi.**
+https://github.com/bek-family/bek-browser/releases/tag/v0.1.0 (teg
+`ffaf275`da): `bek-browser_0.1.0_amd64.deb`, `bek-browser-0.1.0.flatpak`,
+`SHA256SUMS`. Metainfo'da 0.1.0 sanasi va matni yangilandi. Flatpak
+to'plamida endi `--runtime-repo` (Flathub) bor — GNOME 50 runtime'i
+bo'lmagan kompyuterda `flatpak install` uni o'zi taklif qiladi.
+Yig'ishda earlyoom rustc'ni to'xtatdi (20 ta LTO jarayon xotirani
+to'ldirdi): endi cargo flatpak-builder'ning `--jobs` sonini oladi,
+`cargo xtask flatpak` yadrolarning to'rtdan birini beradi.
+
+Sinov:
+- `.deb` toza `ubuntu:26.04` konteynerida `apt install` bilan
+  o'rnatildi, yetishmagan kutubxona yo'q. Xvfb'da do'kon GitHub
+  Pages'dan yuklandi, Calculator o'rnatilib ochildi.
+- Flatpak `--user` o'rnatildi va o'z Xvfb ekranida (Wayland'siz) xuddi
+  shu yo'lni o'tdi; so'ng o'chirildi, `~/.var/app` ma'lumoti ham
+  tozalandi.
+- Release fayllari ommaviy havoladan yuklab olinib, `sha256sum -c`
+  o'tdi. `releases/latest` `v0.1.0`ni qaytaradi — yangilanish
+  tekshiruvi ishlaydi.
+
+**Ochiq qolganlar:** Flathub'ga yuborish — egasining qarori.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism
