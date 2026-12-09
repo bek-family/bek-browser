@@ -115,7 +115,7 @@ impl Window {
 
     /// Whether `tab` shows a page the window draws: an app's, the start
     /// page, or the settings.
-    fn native(&self, tab: TabId) -> bool {
+    pub(super) fn native(&self, tab: TabId) -> bool {
         self.apps.contains_key(&tab) || self.starts.contains(&tab) || self.shows_settings(tab)
     }
 
@@ -138,20 +138,21 @@ impl Window {
     }
 
     /// The app in front sent `way`: Back to its page, Reload starting it
-    /// again. Whether it was an app's.
+    /// again. Whether the app took it; Back it does not take, and Forward,
+    /// go to the addresses the tab showed.
     pub(super) fn go_app(&mut self, way: Way) -> bool {
         let tab = self.tabs.current().id;
         let Some(app) = self.apps.get_mut(&tab) else {
             return false;
         };
         match way {
-            Way::Back => {
-                app.back();
+            Way::Back => app.back(),
+            Way::Reload => {
+                *app = app.reloaded();
+                true
             }
-            Way::Reload => *app = app.reloaded(),
-            Way::Forward | Way::Stop => {}
+            Way::Forward | Way::Stop => false,
         }
-        true
     }
 
     /// What a person did to the app in `tab`.

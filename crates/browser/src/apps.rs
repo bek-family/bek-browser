@@ -15,7 +15,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
 use apphost::{App, Manifest};
-pub use apphost::{MAX_PICKED, PickAsk, Picked};
+pub use apphost::{MAX_PICKED, PickAsk, Picked, copy_into};
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
@@ -320,6 +320,16 @@ impl AppTab {
     pub fn reloaded(&self) -> Self {
         Self::allowed(&self.uri, self.allowed.clone(), Arc::clone(&self.waker))
             .kept_in(self.data.as_deref())
+    }
+
+    /// Whether the page takes Back now: it listens for it, as an app does
+    /// while it has somewhere of its own to go back to.
+    pub fn takes_back(&mut self) -> bool {
+        let State::Running(app) = &mut self.state else {
+            return false;
+        };
+        let root = app.page().0.node(page::dom::ROOT).and_then(page::dom::Node::element);
+        root.is_some_and(|root| root.listeners.iter().any(|kind| kind == "back"))
     }
 
     /// The page's Back: whether it took it.

@@ -148,10 +148,9 @@ impl Window {
             return Vec::new();
         };
         if let Some(shown) = self.tabs.get_mut(tab) {
-            shown.address.clone_from(&link);
             shown.app_link = None;
         }
-        let mut effects = self.load_in(tab, &link);
+        let mut effects = self.go_to(tab, &link);
         effects.push(Effect::FocusPage(tab));
         effects
     }

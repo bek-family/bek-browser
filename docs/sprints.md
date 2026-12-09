@@ -345,6 +345,34 @@ tekshirildi), Escape — "Nothing was picked", `--app` oynasida ochish.
 **Ochiq qolganlar:** yo'q. Portal dialogi (GNOME, Flatpak) bu mashinada
 Xvfb'da ko'rsatib bo'lmaydi — egasining ish stolida ko'rinadi.
 
+## B6.3 — Ilovalarda picker; varaqning orqaga yo'li
+
+Egasining xabari (2026-12-09, Music va Files skrinshotlari bilan): "qani
+picker? orqaga qaytish ham yo'q".
+
+**Holati (2026-12-09): yopildi.** bek-sdk 35756b0: `pick`ga `offered()`
+(qurilmada piker bormi — ilova tugmani faqat shunda ko'rsatadi),
+`copy-in(types, path)` va `copied(id)`: odam tanlagan istalgan sondagi
+fayl ilovaning shared papkasiga qurilma tomonidan nusxalanadi (ilova
+xotirasidan o'tmaydi, nom band bo'lsa "nom (2).ext"; `files` kerak);
+`apphost::copy_into`. Brauzer: `open_multiple` va nusxalash `gio`
+fon oqimida. Ilovalar (0.2.0): Music — "Add songs" (bo'sh sahifada va
+Shuffle all yonida, "Adding…"); Files — papkada "Add files", faylda
+"Save a copy", natija yozuvi bilan (music be1d8f0, files 130954b).
+Orqaga: varaq endi o'zi ko'rsatgan, sahifasi o'zi qaytara olmaydigan
+manzillarni (start sahifasi, ilova, ilovaga almashgan sayt) eslaydi
+(`Tab::earlier`/`later`, `window/travel.rs`): ← avval ilovaning o'z
+Back'i (papka, pleyer, dialog), keyin sahifa tarixi, keyin shu ro'yxat;
+→ teskarisi; ← ilova Back'ni olganda ham yoqilgan ko'rinadi; turi
+almashganda eski sahifaning sarlavhasi, ikoni, yuklanishi unutiladi.
+Sinov: 116 + 6 unit test; real oynada (Xvfb, `GDK_DEBUG=no-portals`):
+Music'da ikki mp3 bir yo'la qo'shildi (teglari bilan ro'yxatda), Files'da
+Documents'ga fayl qo'shildi ("One file added"), "Save a copy" bilan
+nusxa saqlandi (baytlari bir xil), ← fayl → papka → Browse; start
+sahifasi → ilova → ← start ("New tab") → → ilova.
+
+**Ochiq qolganlar:** yo'q.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism

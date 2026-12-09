@@ -29,6 +29,7 @@ fn at_rest(tabs: &Tabs) -> Shown<'_> {
         open: None,
         bookmarked: false,
         frame: Frame::default(),
+        ways: tabs.current().history,
     }
 }
 

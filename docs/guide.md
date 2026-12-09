@@ -91,7 +91,14 @@ Music, Movies, Documents and Download in it — not your home folders.
 And any app may ask you for a file: its **Open** or **Save** shows your
 desktop's own file dialog, and the app gets the file you pick there, and
 that one alone — read whole, at most 64 MiB — or saves what it holds
-where you pick. Nothing else of your computer reaches it.
+where you pick. An app that has the shared folder can have the files you
+pick, as many as you like, copied into it: Music's **Add songs**, Files'
+**Add files** in a folder (and **Save a copy** on a file). Nothing else of
+your computer reaches it.
+
+Back (←, Alt+Left) goes back within an app first — out of a folder, a
+player, a dialog — and then to the page the tab showed before it: the
+start page, or a site; Forward comes to it again.
 
 ### Apps on the desktop
 

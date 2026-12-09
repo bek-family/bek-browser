@@ -15,6 +15,7 @@ mod popups;
 mod settings;
 mod start;
 mod suggestions;
+mod travel;
 
 use std::cell::{Ref, RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
@@ -513,6 +514,11 @@ impl Window {
             self.composing.clear();
         }
         let current = self.tabs.current();
+        let takes_back = self.apps.get_mut(&current.id).is_some_and(AppTab::takes_back);
+        let ways = crate::tabs::History {
+            back: current.history.back || !current.earlier.is_empty() || takes_back,
+            forward: current.history.forward || !current.later.is_empty(),
+        };
         let composing = self.composing.as_str();
         let address = match &self.address {
             Some(field) => line(field, true, composing),
@@ -532,6 +538,7 @@ impl Window {
             open: self.popup.as_ref().map(|popup| popups::opener(popup.kind)),
             bookmarked: self.profile.borrow().bookmarks.has(&current.address),
             frame: self.frame,
+            ways,
         };
         if let Err(error) = self.chrome.show(&shown) {
             // A page's title or address too long for the bar: the page

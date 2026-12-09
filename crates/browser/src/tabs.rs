@@ -51,6 +51,12 @@ pub struct Tab {
     /// not be opened (or is not trusted): a page not kept in the history,
     /// until it goes elsewhere or is loaded again.
     pub failed: bool,
+    /// The addresses it showed before the page it shows, and after it
+    /// (once Back went to them), that its page cannot go back or forward
+    /// to itself: the start page, an app, a site left for an app; the
+    /// nearest last.
+    pub earlier: Vec<String>,
+    pub later: Vec<String>,
 }
 
 impl Tab {
@@ -68,14 +74,36 @@ impl Tab {
             trusted: true,
             app_link: None,
             failed: false,
+            earlier: Vec::new(),
+            later: Vec::new(),
         }
     }
 
+    /// What its page said of itself forgotten — its title, its icon, its
+    /// history, its loading — for a page of another kind, which says its
+    /// own.
+    pub fn forget_what_the_page_said(&mut self) {
+        let shown = Self::new(self.id, &self.address);
+        self.title = shown.title;
+        self.loading = shown.loading;
+        self.progress = shown.progress;
+        self.history = shown.history;
+        self.icon = None;
+        self.icon_serial += 1;
+        self.trusted = shown.trusted;
+        self.app_link = None;
+        self.failed = false;
+    }
+
     /// The tab made to show the app at `address` in place of its page:
-    /// what the page said of itself forgotten.
+    /// what the page said of itself forgotten, the page kept to go back to.
     pub fn shows_app(&mut self, address: &str) {
         let (zoom, icon_serial) = (self.zoom, self.icon_serial + 1);
-        *self = Self { icon_serial, zoom, ..Self::new(self.id, address) };
+        let (mut earlier, later) = (std::mem::take(&mut self.earlier), Vec::new());
+        if self.address != address::BLANK && self.address != address {
+            earlier.push(std::mem::take(&mut self.address));
+        }
+        *self = Self { icon_serial, zoom, earlier, later, ..Self::new(self.id, address) };
     }
 
     /// What its tab says: its title, else its address while it has none;

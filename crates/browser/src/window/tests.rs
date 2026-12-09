@@ -689,3 +689,53 @@ fn an_app_goes_on_the_desktop_from_the_menu_into_a_window_of_its_own_and_comes_o
     assert!(!desktop.has(&uri));
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn back_leaves_an_app_for_the_page_it_was_opened_from_and_forward_comes_again() {
+    let mut window = window(None);
+    let tab = TabId(1);
+    window.go_to(tab, "bek://nowhere");
+    assert!(window.shows_app(tab));
+    if let Some(shown) = window.tabs.get_mut(tab) {
+        shown.title = "Nowhere".into();
+    }
+    let back = window.command(Command::Back);
+    assert!(back.contains(&Effect::Show(tab)), "{back:?}");
+    assert_eq!(window.tabs().current().address, address::START);
+    assert_eq!(window.tabs().current().title, "", "the app's title gone with it");
+    assert!(window.starts.contains(&tab) && !window.shows_app(tab));
+    window.command(Command::Forward);
+    assert_eq!(window.tabs().current().address, "bek://nowhere");
+    assert!(window.shows_app(tab));
+    // A site typed over the app: its page has nothing behind it, so Back
+    // comes to the app, then to the start page.
+    let typed = window.go_to(tab, "https://bek.uz/");
+    assert_eq!(
+        typed[..2],
+        [Effect::Close(tab), Effect::Open { tab, uri: "https://bek.uz/".into() }]
+    );
+    window.command(Command::Back);
+    assert_eq!(window.tabs().current().address, "bek://nowhere");
+    window.command(Command::Back);
+    assert_eq!(window.tabs().current().address, address::START);
+    assert_eq!(window.command(Command::Back), [], "nowhere further");
+}
+
+#[test]
+fn a_sites_own_history_goes_first_and_a_site_typed_over_a_site_keeps_it() {
+    let mut window = window(None);
+    let tab = TabId(1);
+    window.go_to(tab, "https://a.com/");
+    assert_eq!(
+        window.go_to(tab, "https://b.com/"),
+        [Effect::Load { tab, uri: "https://b.com/".into() }]
+    );
+    assert_eq!(window.tabs().current().earlier, [address::START], "a.com is the page's to keep");
+    let history = News::History { back: true, forward: false };
+    window.handle(Event::Page { tab, news: history });
+    assert_eq!(window.command(Command::Back), [Effect::Go { tab, way: Way::Back }]);
+    let history = News::History { back: false, forward: true };
+    window.handle(Event::Page { tab, news: history });
+    window.command(Command::Back);
+    assert_eq!(window.tabs().current().address, address::START);
+}

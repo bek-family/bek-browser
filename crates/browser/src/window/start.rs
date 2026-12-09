@@ -26,10 +26,7 @@ impl Window {
 
     /// The start page in `tab` left for `uri`: an app's, or a site's.
     fn go_from_start(&mut self, tab: TabId, uri: &str) -> Vec<Effect> {
-        if let Some(shown) = self.tabs.get_mut(tab) {
-            uri.clone_into(&mut shown.address);
-        }
-        self.load_in(tab, uri)
+        self.go_to(tab, uri)
     }
 
     /// The start page made to show the store as it is now.

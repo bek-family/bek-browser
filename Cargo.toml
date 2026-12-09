@@ -13,12 +13,12 @@ publish = false
 [workspace.dependencies]
 # Bek's own engine, as the phone draws with it: the element tree (bek-dom,
 # through `page`), its painter and the canvas.
-page = { package = "bek-page", git = "https://github.com/bek-family/bek-sdk", rev = "de2e21ee31502a0aecc2ace0848c172344e1cd5f" }
-render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk", rev = "de2e21ee31502a0aecc2ace0848c172344e1cd5f" }
+page = { package = "bek-page", git = "https://github.com/bek-family/bek-sdk", rev = "35756b09d76e63c14d7c901f70037467e3059a29" }
+render = { package = "bek-render", git = "https://github.com/bek-family/bek-sdk", rev = "35756b09d76e63c14d7c901f70037467e3059a29" }
 # Bek apps: wasmtime and the phone's world, as the phone runs them.
-apphost = { package = "bek-apphost", git = "https://github.com/bek-family/bek-sdk", rev = "de2e21ee31502a0aecc2ace0848c172344e1cd5f" }
+apphost = { package = "bek-apphost", git = "https://github.com/bek-family/bek-sdk", rev = "35756b09d76e63c14d7c901f70037467e3059a29" }
 # The store: a repository's signed index, its signed packages.
-package = { package = "bek-package", git = "https://github.com/bek-family/bek-sdk", rev = "de2e21ee31502a0aecc2ace0848c172344e1cd5f" }
+package = { package = "bek-package", git = "https://github.com/bek-family/bek-sdk", rev = "35756b09d76e63c14d7c901f70037467e3059a29" }
 # An app's component fetched over the network; the desktop's time zone.
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 jiff = "0.2.46"

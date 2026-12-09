@@ -80,6 +80,9 @@ pub struct Shown<'a> {
     /// Whether the page in front is kept as a bookmark.
     pub bookmarked: bool,
     pub frame: Frame,
+    /// Which ways the tab in front can go: its page's own history, the
+    /// addresses it showed before and after, an app's own Back.
+    pub ways: crate::tabs::History,
 }
 
 /// The window the bar is the title bar of.
@@ -348,8 +351,8 @@ impl Chrome {
     fn show_toolbar(&mut self, shown: &Shown<'_>) -> Result<(), Error> {
         let (parts, tab) = (&self.parts, shown.current);
         let view = &mut self.view;
-        view.document.toggle_class(parts.back, "disabled", !tab.history.back)?;
-        view.document.toggle_class(parts.forward, "disabled", !tab.history.forward)?;
+        view.document.toggle_class(parts.back, "disabled", !shown.ways.back)?;
+        view.document.toggle_class(parts.forward, "disabled", !shown.ways.forward)?;
         let (control, icon) = if tab.loading { ("stop", "close") } else { ("reload", "refresh") };
         view.document.set_attribute(parts.reload, "data-control", control)?;
         view.write(parts.reload_icon, icon)?;

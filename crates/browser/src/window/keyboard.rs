@@ -129,10 +129,7 @@ impl Window {
             return Vec::new();
         };
         let tab = self.tabs.current().id;
-        if let Some(shown) = self.tabs.get_mut(tab) {
-            shown.address.clone_from(&uri);
-        }
-        let mut effects = self.load_in(tab, &uri);
+        let mut effects = self.go_to(tab, &uri);
         effects.extend(self.leave_field());
         effects
     }

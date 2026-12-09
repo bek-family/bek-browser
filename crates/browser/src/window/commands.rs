@@ -155,18 +155,25 @@ impl Window {
         effects
     }
 
-    /// The page in front sent `way`, if it can go there.
+    /// The page in front sent `way`, if it can go there: an app's Back
+    /// first, then its page's own history, then the addresses the tab
+    /// showed before or after it.
     pub(super) fn go(&mut self, way: Way) -> Vec<Effect> {
         if self.go_app(way) {
             return Vec::new();
         }
         let tab = self.tabs.current();
-        let can = match way {
+        let own = match way {
             Way::Back => tab.history.back,
             Way::Forward => tab.history.forward,
             Way::Reload | Way::Stop => true,
         };
-        if can { vec![Effect::Go { tab: tab.id, way }] } else { Vec::new() }
+        match way {
+            _ if own => vec![Effect::Go { tab: tab.id, way }],
+            Way::Back => self.travel(true),
+            Way::Forward => self.travel(false),
+            Way::Reload | Way::Stop => Vec::new(),
+        }
     }
 
     /// The page in front drawn `percent` large.

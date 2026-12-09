@@ -1,8 +1,11 @@
 //! The desktop's own file dialog, for an app's `pick`: a file to open,
-//! read whole, or a place to save what the app hands, written; what became
-//! of it handed back. In a sandbox (Flatpak) the dialog is the desktop
+//! read whole, a place to save what the app hands, written, or files to
+//! copy into the app's shared folder, copied on a thread of their own;
+//! what became of it handed back. In a sandbox (Flatpak) the dialog is the desktop
 //! portal's, which lets the browser reach the file the person picks, and
 //! that one alone.
+
+use std::path::PathBuf;
 
 use browser::apps::{MAX_PICKED, PickAsk, Picked};
 use gtk::prelude::*;
@@ -17,12 +20,7 @@ pub fn show(parent: &gtk::Window, ask: PickAsk, done: Done) {
     let dialog = gtk::FileDialog::builder().modal(true).build();
     match ask {
         PickAsk::Open { id, types } => {
-            if let Some(filter) = filter(&types) {
-                let filters = gio::ListStore::new::<gtk::FileFilter>();
-                filters.append(&filter);
-                dialog.set_filters(Some(&filters));
-                dialog.set_default_filter(Some(&filter));
-            }
+            filter(&dialog, &types);
             dialog.open(Some(parent), None::<&gio::Cancellable>, move |chosen| match chosen {
                 Ok(file) => read(&file, Box::new(move |picked| done(id, picked))),
                 Err(error) => done(id, refused(&error)),
@@ -35,14 +33,22 @@ pub fn show(parent: &gtk::Window, ask: PickAsk, done: Done) {
                 Err(error) => done(id, refused(&error)),
             });
         }
+        PickAsk::CopyIn { id, types, folder } => {
+            filter(&dialog, &types);
+            let cancellable = None::<&gio::Cancellable>;
+            dialog.open_multiple(Some(parent), cancellable, move |chosen| match chosen {
+                Ok(files) => copy_in(&files, folder, Box::new(move |picked| done(id, picked))),
+                Err(error) => done(id, refused(&error)),
+            });
+        }
     }
 }
 
-/// The files of `types` (MIME types, or endings: `.txt`), as the dialog
-/// shows them; none for no types.
-fn filter(types: &[String]) -> Option<gtk::FileFilter> {
+/// The dialog made to show the files of `types` (MIME types, or endings:
+/// `.txt`); every file for none.
+fn filter(dialog: &gtk::FileDialog, types: &[String]) {
     if types.is_empty() {
-        return None;
+        return;
     }
     let filter = gtk::FileFilter::new();
     for kind in types {
@@ -52,7 +58,10 @@ fn filter(types: &[String]) -> Option<gtk::FileFilter> {
         }
     }
     filter.set_name(Some(&types.join(", ")));
-    Some(filter)
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    dialog.set_filters(Some(&filters));
+    dialog.set_default_filter(Some(&filter));
 }
 
 /// What a dialog closed without a file came to: given up, or failed.
@@ -92,6 +101,31 @@ fn read(file: &gio::File, done: Box<dyn FnOnce(Picked)>) {
                 Ok(_) => Picked::Failed(format!("{name} is larger than 64 MiB")),
                 Err(error) => Picked::Failed(error.message().to_owned()),
             });
+        });
+    });
+}
+
+/// The files of `picked` copied into `folder`, each under a name free
+/// there, on a thread of their own: a large song takes a while.
+fn copy_in(picked: &gio::ListModel, folder: PathBuf, done: Box<dyn FnOnce(Picked)>) {
+    let sources: Vec<(Option<PathBuf>, String)> = (0..picked.n_items())
+        .filter_map(|at| picked.item(at).and_downcast::<gio::File>())
+        .map(|file| (file.path(), name_of(&file)))
+        .collect();
+    let copying = gio::spawn_blocking(move || {
+        let mut names = Vec::new();
+        for (source, name) in sources {
+            let source = source.ok_or_else(|| format!("{name} is not on this computer"))?;
+            let copied = browser::apps::copy_into(&source, &folder, &name);
+            names.push(copied.map_err(|error| format!("{name}: {error}"))?);
+        }
+        Ok::<_, String>(names)
+    });
+    glib::MainContext::default().spawn_local(async move {
+        done(match copying.await {
+            Ok(Ok(names)) => Picked::Copied(names),
+            Ok(Err(why)) => Picked::Failed(why),
+            Err(_) => Picked::Failed("the copying stopped".to_owned()),
         });
     });
 }
