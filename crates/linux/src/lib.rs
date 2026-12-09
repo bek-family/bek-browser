@@ -8,6 +8,7 @@ mod downloads;
 mod input;
 mod options;
 mod pages;
+mod picker;
 mod popup;
 mod questions;
 mod settings;

@@ -312,6 +312,39 @@ masofaviy ilovani qo'shish (varaq yopilib, oyna ochildi).
 
 **Ochiq qolganlar:** yo'q.
 
+## B6.2 — Ilovaga istalgan fayl (`pick`)
+
+Egasining so'rovi (2026-12-09): ilovalar fayl tizimiga chiqa olsin — ikki
+yo'ldan "b" tanlandi: ilova istalgan faylni ochish oynasi orqali olsin.
+
+| ID | Ish |
+|---|---|
+| B6.2-1 | bek-sdk: `pick` interfeysi, apphost'da, `examples/notepad` |
+| B6.2-2 | Brauzer: GTK `FileDialog` (varaqda va `--app` oynasida) |
+
+**Holati (2026-12-09): yopildi.** bek-sdk de2e21e: telefon dunyosiga
+`pick` — `open(types)`, `save(name, data)` (har biri pikerning raqami;
+0 — ochilmadi), `answer(id)` (opened, saved, cancelled, failed). Fayl
+faqat odam tanlaganda keladi, shuning uchun manifest hech narsa
+so'ramaydi; bir vaqtda bitta piker, 64 MiB gacha. Embedder
+`App::take_pick_asks` bilan so'rovni oladi, `App::answer_pick` bilan
+javob beradi; pikeri yo'q embedder (`Setup::picker: false` — bek-preview,
+telefon) uchun `open` darhol 0. `pick`'ni chaqirmaydigan ilovalar yangi
+import olmaydi (eski hostlarda ochiladi). `examples/notepad` (headless
+testi bilan) — matnni ochadi, tahrirlaydi, saqlaydi; `tests/apps`'da
+ham. Brauzer: `Effect::Pick` → `picker.rs` GTK `FileDialog` (turlar
+filtri, saqlashda taklif qilingan nom), fayl `gio` bilan o'qiladi/yoziladi
+(avval hajmi tekshiriladi), javob `Event::Picked` bilan; `--app`
+oynasida ham. GNOME'da (va Flatpak'da) GTK dialogni portal orqali
+ochadi — Flatpak'ka qo'shimcha ruxsat kerak emas. Sinov: 114 + 6 unit
+test (ilovaga tanlangan fayl yetib borishi); real oynada (Xvfb,
+`GDK_DEBUG=no-portals` — Xvfb'da GNOME portali dialog bera olmaydi):
+fayl ochildi, tahrirlandi, boshqa nom bilan saqlandi (fayl mazmuni
+tekshirildi), Escape — "Nothing was picked", `--app` oynasida ochish.
+
+**Ochiq qolganlar:** yo'q. Portal dialogi (GNOME, Flatpak) bu mashinada
+Xvfb'da ko'rsatib bo'lmaydi — egasining ish stolida ko'rinadi.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism

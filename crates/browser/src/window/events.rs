@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use render::Rect;
 
+use apphost::{PickAsk, Picked};
+
 use crate::apps::AppInput;
 use crate::downloads;
 use crate::input::{Cursor, Key, Modifiers, Pointer};
@@ -43,6 +45,9 @@ pub enum Event {
     Tick,
     /// What a person did to the app in a tab.
     App { tab: TabId, input: AppInput },
+    /// What became of the file picker the app in a tab asked for
+    /// ([`Effect::Pick`]).
+    Picked { tab: TabId, id: u32, picked: Picked },
     /// How much larger than their CSS says the desktop draws text: its
     /// text scaling, 1 by default.
     TextScale(f32),
@@ -213,6 +218,13 @@ pub enum Effect {
     /// The app `target` names (an installed app's name, or an app's
     /// address) opened in a window of its own: `bek-browser --app`.
     LaunchApp(String),
+    /// The desktop's file dialog shown for the app in a tab (`pick`): a
+    /// file to open, read; or where to save what it hands, written. What
+    /// became of it comes back as [`Event::Picked`].
+    Pick {
+        tab: TabId,
+        ask: PickAsk,
+    },
     /// The mouse pointer's look over the bar.
     Cursor(Cursor),
 }

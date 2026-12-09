@@ -473,18 +473,10 @@ impl Window {
             Event::Page { tab, news } => self.page_said(tab, news),
             Event::Download { id, news } => self.download_said(id, news),
             Event::Tick => self.tick(),
-            Event::TextScale(scale) => {
-                self.scale_text(scale);
-                Outcome::default()
-            }
             Event::App { tab, input } => self.app_input(tab, input),
-            Event::Maximized(maximized) => {
-                self.frame.maximized = maximized;
-                Outcome::default()
-            }
-            Event::WindowButtons(buttons) => {
-                self.chrome.show_window_buttons(&buttons);
-                self.buttons = buttons;
+            Event::Picked { tab, id, picked } => self.picked(tab, id, picked),
+            event @ (Event::TextScale(_) | Event::Maximized(_) | Event::WindowButtons(_)) => {
+                self.desktop_said(event);
                 Outcome::default()
             }
             Event::Open(addresses) => Outcome::taken(self.open_addresses(&addresses)),
@@ -493,6 +485,20 @@ impl Window {
                 self.show_settings();
                 Outcome::default()
             }
+        }
+    }
+
+    /// What the desktop said of the window: its text's scale, whether it
+    /// is maximized, where its buttons go.
+    fn desktop_said(&mut self, event: Event) {
+        match event {
+            Event::TextScale(scale) => self.scale_text(scale),
+            Event::Maximized(maximized) => self.frame.maximized = maximized,
+            Event::WindowButtons(buttons) => {
+                self.chrome.show_window_buttons(&buttons);
+                self.buttons = buttons;
+            }
+            _ => {}
         }
     }
 

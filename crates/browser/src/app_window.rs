@@ -6,6 +6,8 @@
 //! another, by its address. What the app asks to open goes to the browser.
 
 use std::path::Path;
+
+use apphost::{PickAsk, Picked};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -103,6 +105,18 @@ impl AppWindow {
             self.app = AppTab::failed(&uri, &why, Arc::clone(&self.waker));
         }
         self.app.take_open_request().into_iter().collect()
+    }
+
+    /// The file picker the app asked for (`pick`), for the platform's
+    /// window to show the desktop's.
+    pub fn take_pick_asks(&mut self) -> Vec<PickAsk> {
+        self.app.take_pick_asks()
+    }
+
+    /// What became of the app's picker `id`, which it reads at its next
+    /// update.
+    pub fn answer_pick(&mut self, id: u32, picked: Picked) {
+        self.app.answer_pick(id, picked);
     }
 
     /// When the app wants its next frame, if it does.

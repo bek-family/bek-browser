@@ -95,6 +95,10 @@ address field offers to open it; a link to an app's component, or a server
 answering with one (`application/wasm`), opens the app instead of
 downloading it.
 
+Any app may ask the person for a file (bek-sdk's `pick`): the desktop's
+own file dialog opens — the portal's, in a Flatpak — and the app gets the
+file they pick, or saves where they pick; nothing else of the computer.
+
 An app — installed, or opened from any address — can be put among the
 desktop's apps (**Add to desktop**, in the menu or on its page): an entry in
 `~/.local/share/applications` with its own icon, which opens it in a window

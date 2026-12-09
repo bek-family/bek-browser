@@ -15,6 +15,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
 use apphost::{App, Manifest};
+pub use apphost::{MAX_PICKED, PickAsk, Picked};
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
@@ -333,6 +334,23 @@ impl AppTab {
         taken
     }
 
+    /// The file picker the app asked for (`pick`), for the platform's
+    /// window to show the desktop's.
+    pub fn take_pick_asks(&mut self) -> Vec<PickAsk> {
+        match &mut self.state {
+            State::Running(app) => app.take_pick_asks(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// What became of the app's picker `id`, which it reads at its next
+    /// update.
+    pub fn answer_pick(&mut self, id: u32, picked: Picked) {
+        if let State::Running(app) = &mut self.state {
+            app.answer_pick(id, picked);
+        }
+    }
+
     /// An address the app asked to open (`open-app`).
     pub fn take_open_request(&mut self) -> Option<String> {
         match &mut self.state {
@@ -475,6 +493,32 @@ mod tests {
         assert!(app.input(AppInput::Press { at }, &mut fonts));
         assert!(app.input(AppInput::Release { at }, &mut fonts));
         assert!(page_text(&mut app).contains("\"1\""), "{}", page_text(&mut app));
+    }
+
+    #[test]
+    fn a_file_picked_in_the_desktops_dialog_reaches_the_app_that_asked() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/apps/notepad.wasm");
+        let mut app = AppTab::open(&format!("file://{path}"), Arc::new(|| {}));
+        let started = Instant::now();
+        while !app.poll() {
+            assert!(started.elapsed() < Duration::from_secs(120), "the notepad did not come");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut fonts = Fonts::new();
+        app.draw(&mut Canvas::new(600, 800), &mut fonts, (false, Language::English), (1.0, 100));
+        let State::Running(running) = &mut app.state else { panic!("{:?}", app.failure()) };
+        let buttons = page::buttons(running.page().0, app.viewport);
+        let (_, at) = buttons.iter().find(|(label, _)| label == "Open…").expect("Open…").clone();
+        app.input(AppInput::Press { at }, &mut fonts);
+        app.input(AppInput::Release { at }, &mut fonts);
+        let asked = app.take_pick_asks();
+        let [PickAsk::Open { id, types }] = &asked[..] else { panic!("{asked:?}") };
+        assert_eq!(types, &["text/plain", ".txt", ".md"]);
+        let data = b"Salom, dunyo".to_vec();
+        app.answer_pick(*id, Picked::Opened { name: "salom.txt".to_owned(), data });
+        assert!(app.tick(Instant::now()), "the answer wakes it");
+        let text = page_text(&mut app);
+        assert!(text.contains("Salom, dunyo") && text.contains("salom.txt"), "{text}");
     }
 
     #[test]

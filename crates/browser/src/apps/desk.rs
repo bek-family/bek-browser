@@ -41,6 +41,8 @@ pub fn setup(
         shared,
         cameras: Cameras::default(),
         own_files: None,
+        // The desktop's file dialog, which the platform's window shows.
+        picker: true,
     }
 }
 

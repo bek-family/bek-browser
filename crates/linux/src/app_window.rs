@@ -145,6 +145,17 @@ impl AppShell {
         for address in asked {
             crate::launch(&[&address]);
         }
+        let picks = self.core.borrow_mut().take_pick_asks();
+        for ask in picks {
+            let told = Rc::downgrade(self);
+            let done = move |id, picked| {
+                if let Some(shell) = told.upgrade() {
+                    shell.core.borrow_mut().answer_pick(id, picked);
+                    shell.follow(Vec::new());
+                }
+            };
+            crate::picker::show(self.window.upcast_ref(), ask, Box::new(done));
+        }
         let mut core = self.core.borrow_mut();
         let title = core.title().map(str::to_owned);
         let redraw = core.take_redraw();

@@ -82,6 +82,17 @@ is a site's page about the file (GitHub shows one) shows that page, and its
 **Raw** or download link opens the app. A site may name its own app: the
 address field then offers **Open as app**.
 
+### Your files
+
+An app reaches your files in two ways. One whose page in the store asks
+to *read and write your files* finds a shared folder of its own, as a
+phone's apps do: `~/.local/share/bek-browser/shared/`, with Pictures,
+Music, Movies, Documents and Download in it — not your home folders.
+And any app may ask you for a file: its **Open** or **Save** shows your
+desktop's own file dialog, and the app gets the file you pick there, and
+that one alone — read whole, at most 64 MiB — or saves what it holds
+where you pick. Nothing else of your computer reaches it.
+
 ### Apps on the desktop
 
 Any app open in a tab can be put among your desktop's apps, as other

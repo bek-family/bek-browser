@@ -3,6 +3,8 @@
 //! runs. A tab goes from one kind to the other as its address does.
 
 use std::sync::Arc;
+
+use apphost::Picked;
 use std::time::Instant;
 
 use render::Canvas;
@@ -164,8 +166,30 @@ impl Window {
             return Outcome::default();
         };
         app.input(input, &mut self.app_fonts);
-        let effects = self.open_requests();
+        let mut effects = self.open_requests();
+        effects.extend(self.pick_requests());
         Outcome::taken(effects)
+    }
+
+    /// What became of the picker the app in `tab` asked for, for it to
+    /// read at its next update.
+    pub(super) fn picked(&mut self, tab: TabId, id: u32, picked: Picked) -> Outcome {
+        if let Some(app) = self.apps.get_mut(&tab) {
+            app.answer_pick(id, picked);
+        }
+        Outcome::taken(Vec::new())
+    }
+
+    /// The file pickers apps asked for, each for the platform's window to
+    /// show.
+    fn pick_requests(&mut self) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for (tab, app) in &mut self.apps {
+            effects.extend(
+                app.take_pick_asks().into_iter().map(|ask| Effect::Pick { tab: *tab, ask }),
+            );
+        }
+        effects
     }
 
     /// `tab`'s page of the window's own forgotten: it shows another, or
@@ -225,6 +249,7 @@ impl Window {
         }
         let mut effects = self.pages_instead();
         effects.extend(self.open_requests());
+        effects.extend(self.pick_requests());
         Outcome::taken(effects)
     }
 

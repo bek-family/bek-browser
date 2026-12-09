@@ -18,7 +18,7 @@ use gtk::{gio, glib};
 use webkit::prelude::*;
 
 use crate::questions::Question;
-use crate::{apps, pages, popup, questions, settings, shot};
+use crate::{apps, pages, picker, popup, questions, settings, shot};
 
 /// The core window and the widgets that show it.
 pub struct Shell {
@@ -221,9 +221,22 @@ impl Shell {
             Effect::MakeDefault => make_default(),
             Effect::Window(button) => self.window_button(button),
             Effect::LaunchApp(target) => crate::launch(&["--app", &target]),
+            Effect::Pick { tab, ask } => self.pick(tab, ask),
             Effect::Cursor(cursor) => self.bar.set_cursor_from_name(Some(cursor_name(cursor))),
             _ => {}
         }
+    }
+
+    /// The desktop's file dialog shown for the app in `tab`, what became
+    /// of it handed to the core.
+    fn pick(self: &Rc<Self>, tab: TabId, ask: browser::apps::PickAsk) {
+        let told = Rc::downgrade(self);
+        let done = move |id, picked| {
+            if let Some(shell) = told.upgrade() {
+                shell.send(Event::Picked { tab, id, picked });
+            }
+        };
+        picker::show(self.window.upcast_ref(), ask, Box::new(done));
     }
 
     fn with_page(&self, tab: TabId, act: impl FnOnce(&webkit::WebView)) {
