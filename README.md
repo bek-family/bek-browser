@@ -61,6 +61,8 @@ newer releases. How to use it: [`docs/guide.md`](docs/guide.md). The plan and th
 ## Installing
 
 ```sh
+./install.sh                                     # from this checkout, in ~/.local, no sudo
+./install.sh --deb                               # from this checkout, as a Debian package
 sudo apt install ./bek-browser_0.1.0_amd64.deb   # Debian 14, Ubuntu 26.04
 flatpak install --user bek-browser.flatpak       # any distribution
 ```

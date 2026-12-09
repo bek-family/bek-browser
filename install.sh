@@ -1,0 +1,126 @@
+#!/bin/sh
+# bek-browser built from this checkout and installed.
+#
+#   ./install.sh                  for you alone, in ~/.local: no sudo
+#   ./install.sh --prefix DIR     in DIR/bin and DIR/share instead
+#   ./install.sh --deb            as a Debian package, for everyone (sudo apt)
+#   ./install.sh --uninstall      what ./install.sh installed, removed
+#
+# It needs Rust (rustup: https://rustup.rs) and GTK 4.20+ and WebKitGTK 6.0
+# 2.50+ with their development files:
+#   sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev
+# What the browser keeps of yours (~/.local/share/bek-browser,
+# ~/.config/bek-browser) is never touched.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+id=io.github.bek_family.Browser
+prefix=$HOME/.local
+mode=local
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --prefix) prefix=${2:?--prefix names a folder}; shift ;;
+        --deb) mode=deb ;;
+        --uninstall) mode=uninstall ;;
+        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "install.sh: no option $1 (--help says them)" >&2; exit 1 ;;
+    esac
+    shift
+done
+
+bin=$prefix/bin
+share=$prefix/share
+
+# The files a local install puts in place.
+installed() {
+    echo "$bin/bek-browser"
+    echo "$share/applications/$id.desktop"
+    echo "$share/icons/hicolor/scalable/apps/$id.svg"
+    echo "$share/metainfo/$id.metainfo.xml"
+}
+
+# The desktop told of the apps and icons in $share.
+refresh() {
+    if command -v update-desktop-database >/dev/null; then
+        update-desktop-database -q "$share/applications" || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null && [ -f "$share/icons/hicolor/index.theme" ]; then
+        gtk-update-icon-cache -q -t "$share/icons/hicolor" || true
+    fi
+}
+
+uninstall() {
+    for file in $(installed); do
+        if [ -e "$file" ]; then
+            rm -f "$file"
+            echo "removed $file"
+        fi
+    done
+    refresh
+}
+
+# What the build needs, said before it starts: cargo, and GTK's and
+# WebKitGTK's development files — the system's, or those unpacked into
+# ~/.local/bek-tools/gtkdev.
+check() {
+    if ! command -v cargo >/dev/null; then
+        echo "install.sh: Rust is missing: https://rustup.rs" >&2
+        exit 1
+    fi
+    if ! pkg-config --exists 'gtk4 >= 4.20' 'webkitgtk-6.0 >= 2.50' 2>/dev/null; then
+        unpacked=$HOME/.local/bek-tools/gtkdev/root/usr/lib/x86_64-linux-gnu/pkgconfig
+        if [ -d "$unpacked" ]; then
+            PKG_CONFIG_PATH=$unpacked${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
+            export PKG_CONFIG_PATH
+        else
+            echo "install.sh: GTK 4.20+ and WebKitGTK 6.0 2.50+ development files are missing:" >&2
+            echo "  sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev" >&2
+            exit 1
+        fi
+    fi
+}
+
+case $mode in
+    uninstall)
+        uninstall
+        if dpkg -s bek-browser >/dev/null 2>&1; then
+            echo "The Debian package is installed too: sudo apt remove bek-browser"
+        fi
+        exit 0
+        ;;
+    deb)
+        check
+        cd "$here"
+        cargo xtask deb
+        version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+        package=$here/target/deb/bek-browser_${version}_$(dpkg --print-architecture).deb
+        # A local install would stand in front of the package's.
+        uninstall
+        sudo apt install -y "$package"
+        echo "bek-browser $version installed; sudo apt remove bek-browser removes it."
+        exit 0
+        ;;
+esac
+
+check
+cd "$here"
+echo "Building bek-browser for release (a few minutes the first time)…"
+cargo build --release --locked -q -p bek-browser
+install -Dm755 target/release/bek-browser "$bin/bek-browser"
+# The menu starts it by its full path: a desktop session's PATH may not
+# hold $bin.
+sed -e "s|^Exec=bek-browser|Exec=$bin/bek-browser|" \
+    -e "/^\[Desktop Entry\]/a TryExec=$bin/bek-browser" \
+    "packaging/$id.desktop" > "$here/target/$id.desktop"
+install -Dm644 "$here/target/$id.desktop" "$share/applications/$id.desktop"
+install -Dm644 "packaging/$id.svg" "$share/icons/hicolor/scalable/apps/$id.svg"
+install -Dm644 "packaging/$id.metainfo.xml" "$share/metainfo/$id.metainfo.xml"
+refresh
+echo "bek-browser installed in $prefix:"
+installed | sed 's/^/  /'
+case :$PATH: in
+    *:"$bin":*) echo "Start it from the menu, or with: bek-browser" ;;
+    *) echo "Start it from the menu, or with: $bin/bek-browser" ;;
+esac
+echo "Settings → About makes it the default browser. ./install.sh --uninstall removes it."
