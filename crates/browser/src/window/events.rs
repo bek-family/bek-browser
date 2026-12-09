@@ -184,6 +184,10 @@ pub enum Effect {
     FocusPage(TabId),
     /// Text put on the clipboard.
     Copy(String),
+    /// A secret an app copied (a password) put on the clipboard, and
+    /// taken off again after half a minute unless something else was
+    /// copied since.
+    CopySecret(String),
     /// The clipboard's text asked for; it comes back as [`Event::Pasted`].
     Paste,
     /// A site's question answered.

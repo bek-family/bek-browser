@@ -158,6 +158,10 @@ impl AppShell {
             crate::launch(&[&address]);
         }
         self.play();
+        let copied = self.core.borrow_mut().take_copied();
+        if let Some((text, secret)) = copied {
+            crate::copying::copy(&self.window, &text, secret);
+        }
         let picks = self.core.borrow_mut().take_pick_asks();
         for ask in picks {
             let told = Rc::downgrade(self);

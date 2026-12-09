@@ -4,6 +4,7 @@
 
 mod app_window;
 mod apps;
+mod copying;
 mod downloads;
 mod input;
 mod media;

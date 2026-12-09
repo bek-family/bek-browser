@@ -173,7 +173,19 @@ impl Window {
         let mut effects = self.open_requests();
         effects.extend(self.pick_requests());
         effects.extend(self.media_requests());
+        effects.extend(self.copies());
         Outcome::taken(effects)
+    }
+
+    /// What the apps copied, each for the platform's window to put on the
+    /// clipboard.
+    fn copies(&mut self) -> Vec<Effect> {
+        let copied = self.apps.values_mut().filter_map(AppTab::take_copied);
+        copied
+            .map(
+                |(text, secret)| if secret { Effect::CopySecret(text) } else { Effect::Copy(text) },
+            )
+            .collect()
     }
 
     /// What became of the picker the app in `tab` asked for, for it to
@@ -260,6 +272,7 @@ impl Window {
         effects.extend(self.open_requests());
         effects.extend(self.pick_requests());
         effects.extend(self.media_requests());
+        effects.extend(self.copies());
         Outcome::taken(effects)
     }
 

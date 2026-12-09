@@ -18,7 +18,7 @@ use gtk::{gio, glib};
 use webkit::prelude::*;
 
 use crate::questions::Question;
-use crate::{apps, media, pages, picker, popup, questions, settings, shot};
+use crate::{apps, copying, media, pages, picker, popup, questions, settings, shot};
 
 /// The core window and the widgets that show it.
 pub struct Shell {
@@ -202,7 +202,8 @@ impl Shell {
                     widget.grab_focus();
                 }
             }
-            Effect::Copy(text) => self.bar.clipboard().set_text(&text),
+            Effect::Copy(text) => copying::copy(&self.bar, &text, false),
+            Effect::CopySecret(text) => copying::copy(&self.bar, &text, true),
             Effect::Paste => self.paste(),
             Effect::Answer { id, allow } => questions::answer(self, id, allow),
             Effect::OpenPopup { anchor, size, grabs } => popup::open(self, anchor, size, grabs),

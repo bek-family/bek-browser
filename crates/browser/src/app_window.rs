@@ -125,6 +125,12 @@ impl AppWindow {
         self.app.take_media_asks()
     }
 
+    /// What the app copied since it was last asked: its text, and whether
+    /// it is secret.
+    pub fn take_copied(&mut self) -> Option<(String, bool)> {
+        self.app.take_copied()
+    }
+
     /// What plays now, for the app to follow.
     pub fn set_audio(&mut self, view: AudioView) {
         self.app.set_audio(view);

@@ -103,6 +103,11 @@ with its sound. They play through GStreamer, as WebKitGTK plays the web's:
 the `.deb` brings its plugins (MP3, MP4 and the common codecs), a Flatpak
 has them in its runtime.
 
+An app may put text on the clipboard when you tap its **Copy**, and at no
+other time. A password it copies (Vault's) leaves the clipboard again after
+30 seconds, unless something else was copied since. An app's slider
+follows the mouse as you drag it, or moves to where you click.
+
 Back (←, Alt+Left) goes back within an app first — out of a folder, a
 player, a dialog — and then to the page the tab showed before it: the
 start page, or a site; Forward comes to it again.

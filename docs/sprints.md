@@ -410,6 +410,48 @@ xil).
 
 **Ochiq qolganlar:** yo'q.
 
+## B6.5 — Vault; ilovadan clipboard'ga; slayderlar
+
+Egasining xabari (2026-12-09): "endi birorta wow effect beradigan ilova
+kerak", "desktop uchun kerak hozir"; takliflardan birinchisi — "Vault
+dermidi". Oflayn parollar seyfi: tarmoq ruxsati yo'q, faqat `storage`.
+
+| # | Ish |
+| --- | --- |
+| B6.5-1 | bek-sdk: `clipboard` interfeysi (`copy(text, secret)`), faqat odam bosgan voqeada bajariladi |
+| B6.5-2 | bek-sdk `page`: `<input type=range>` sichqon bilan suriladi, bosilgan joyga o'tadi |
+| B6.5-3 | Brauzer: `Effect::Copy`/`CopySecret` → GTK clipboard; sir 30 s dan keyin o'chiriladi |
+| B6.5-4 | `bek-family/vault` ilovasi, do'konda |
+
+**Holati (2026-12-09): yopildi.** bek-sdk f3b61fe (`clipboard`: yangi
+`wit` interfeysi, ilova uni chaqirmasa hech narsa import qilmaydi;
+`copy` faqat `document.has_events()` paytida — ilova o'zicha clipboard'ga
+yozolmaydi; 64 KiB gacha) va 932937e (`page/slide.rs`: slayder qiymati
+oxirgi joylashuvdagi min/max/step bo'yicha; `Drag::Sliding`; bosish
+slayderni o'sha joyga suradi). Brauzer: `crates/linux/src/copying.rs` —
+matn oynaning clipboard'iga, sir bo'lsa 30 s dan keyin olib tashlanadi,
+agar o'shandan beri boshqa narsa nusxalanmagan bo'lsa (`COPIES` sanog'i
+va `is_local()`); varaqda ham, `--app` oynasida ham. Vault 0.1.0
+(`bek-family/vault`, private): bosh parol (kamida 8 belgi, kuch
+ko'rsatkichi), Argon2id (64 MiB, 2 o'tish) + XChaCha20-Poly1305, sarlavha
+AAD sifatida; ro'yxat (sarlavha bo'yicha, qidiruv "N of M"), yozuv
+(Copy, Show/Hide, kuch, o'chirishdan oldin so'rov), tahrirlash
+(generator: 8–64 slayder, raqamlar, belgilar), menyu: bosh parolni
+almashtirish, `.bekvault` nusxasini saqlash va boshqa seyfdan qo'shish
+(`pick`; takrorlari qo'shilmaydi), qulflash; 5 daqiqa tegilmasa o'zi
+qulflanadi, kalit va parollar xotiradan nollanadi. Sinov: Vault'da 6 unit
+test, 3 headless test (birinchi ishga tushirish, boshqarish, o'zbekcha
+qorong'i), `bek-app lint`; brauzerda (Xvfb) har ekran qo'lda: yaratish,
+qulfda Enter, noto'g'ri parol, qo'shish, generator (slayder surish va
+bosish), nusxalash — joylangan matn bir xil, 31 s dan keyin clipboard
+bo'sh; eksport (fayl `BEKVAULT` bilan), o'chirish (Keep/Delete), import
+(noto'g'ri parol, "One password added", qayta importda "Nothing new"),
+bosh parolni almashtirish (noto'g'ri joriy, qisqa, mos emas, muvaffaqiyat;
+eski parol rad, yangisi ochadi), qidiruv, Back, avto-qulf (5 daqiqada),
+o'zbek/rus, qorong'i mavzu. Brauzer: 118 + 6 unit test.
+
+**Ochiq qolganlar:** yo'q.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism

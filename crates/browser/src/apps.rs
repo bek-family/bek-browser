@@ -364,6 +364,15 @@ impl AppTab {
         }
     }
 
+    /// What the app copied since it was last asked, for the platform's
+    /// window to put on the clipboard: its text, and whether it is secret.
+    pub fn take_copied(&mut self) -> Option<(String, bool)> {
+        match &mut self.state {
+            State::Running(app) => app.take_copied().map(|copied| (copied.text, copied.secret)),
+            _ => None,
+        }
+    }
+
     /// What the app asked of the sound, and of its video, since it was
     /// last asked: for the platform's window to play.
     pub fn take_media_asks(&mut self) -> (Vec<AudioAsk>, Vec<VideoAsk>) {
