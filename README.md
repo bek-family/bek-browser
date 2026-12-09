@@ -119,11 +119,12 @@ unless the settings say otherwise.
 
 ## Building
 
-Rust 1.99.1 (`rust-toolchain.toml`), and GTK 4.20+ and WebKitGTK 6.0
-(2.50+) with their development files:
+Rust 1.99.1 (`rust-toolchain.toml`), and GTK 4.20+, WebKitGTK 6.0
+(2.50+) and GStreamer (which plays apps' songs and videos) with their
+development files:
 
 ```sh
-sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev   # Debian, Ubuntu 26.04
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer-plugins-base1.0-dev   # Debian, Ubuntu 26.04
 cargo xtask run https://example.com                  # build and open
 cargo xtask check                                    # fmt, clippy, tests
 cargo xtask shot [address,…] [out.png] [theme]       # under Xvfb, to a PNG

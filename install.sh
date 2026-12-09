@@ -8,7 +8,7 @@
 #
 # It needs Rust (rustup: https://rustup.rs) and GTK 4.20+ and WebKitGTK 6.0
 # 2.50+ with their development files:
-#   sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev
+#   sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer-plugins-base1.0-dev
 # What the browser keeps of yours (~/.local/share/bek-browser,
 # ~/.config/bek-browser) is never touched.
 set -eu
@@ -60,22 +60,23 @@ uninstall() {
     refresh
 }
 
-# What the build needs, said before it starts: cargo, and GTK's and
-# WebKitGTK's development files — the system's, or those unpacked into
-# ~/.local/bek-tools/gtkdev.
+# What the build needs, said before it starts: cargo, and GTK's,
+# WebKitGTK's and GStreamer's development files — the system's, or those
+# unpacked into ~/.local/bek-tools/gtkdev.
 check() {
     if ! command -v cargo >/dev/null; then
         echo "install.sh: Rust is missing: https://rustup.rs" >&2
         exit 1
     fi
-    if ! pkg-config --exists 'gtk4 >= 4.20' 'webkitgtk-6.0 >= 2.50' 2>/dev/null; then
+    needed="gtk4 >= 4.20 webkitgtk-6.0 >= 2.50 gstreamer-app-1.0 gstreamer-video-1.0"
+    if ! pkg-config --exists $needed 2>/dev/null; then
         unpacked=$HOME/.local/bek-tools/gtkdev/root/usr/lib/x86_64-linux-gnu/pkgconfig
         if [ -d "$unpacked" ]; then
             PKG_CONFIG_PATH=$unpacked${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
             export PKG_CONFIG_PATH
         else
-            echo "install.sh: GTK 4.20+ and WebKitGTK 6.0 2.50+ development files are missing:" >&2
-            echo "  sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev" >&2
+            echo "install.sh: GTK 4.20+, WebKitGTK 6.0 2.50+ and GStreamer development files are missing:" >&2
+            echo "  sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer-plugins-base1.0-dev" >&2
             exit 1
         fi
     fi
