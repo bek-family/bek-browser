@@ -36,9 +36,10 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
-    <release version="0.1.0" date="2026-12-08">
+    <release version="0.1.0" date="2026-12-09">
       <description>
         <p>The first release: the web through WebKitGTK, Bek apps, the store, history, bookmarks, sessions, private windows, blocking and settings.</p>
+        <p>Bek apps open from links and addresses, and go on the desktop with their own icon and window; they reach the files you pick, play songs and videos, copy to the clipboard, and their text fields edit as a desktop's.</p>
       </description>
     </release>
   </releases>
