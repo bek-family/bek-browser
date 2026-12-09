@@ -76,7 +76,11 @@ A Bek app opens like a site — from a link to its `.wasm` file, or from the
 start page — and runs in its tab, in a column as wide as a phone's page. A
 site may name its own app: the address field then offers **Open as app**.
 
-The store lists the apps a repository offers. Name one in
+The store lists the apps bek-family publishes
+([bek-family/store](https://github.com/bek-family/store)): the phone's
+Calculator, Calendar, Clock, Contacts, Files, Music, Notes, Photos, Todo
+and the rest (Phone, Messages and Camera find no calls, messages or camera
+on a computer). Another repository is named in
 `~/.config/bek-browser/repository`:
 
 ```

@@ -75,9 +75,10 @@ says the rest: [`docs/guide.md`](docs/guide.md).
 A new tab opens on the start page (`bek://start`): the apps installed, and
 what the store offers. The store is a repository as the phone reads it — an
 `index.json` signed by the repository's key (`index.sig`, Ed25519), each
-package beside it, signed by its publisher. Name one in
-`~/.config/bek-browser/repository` (or the file `BEK_BROWSER_REPOSITORY`
-names):
+package beside it, signed by its publisher. It is bek-family's
+([bek-family/store](https://github.com/bek-family/store): the phone's apps,
+built from their repositories) unless `~/.config/bek-browser/repository`
+(or the file `BEK_BROWSER_REPOSITORY` names) names another:
 
 ```
 url: https://example.com/repository

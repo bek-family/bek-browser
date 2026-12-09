@@ -7,6 +7,11 @@ use std::path::PathBuf;
 
 use package::{Index, VerifyingKey};
 
+/// bek-family's store: its apps, built from their repositories and signed
+/// (github.com/bek-family/store).
+const BEK_FAMILY: &str = "url: https://bek-family.github.io/store
+key: b0531834dd3facc0df47934664f1698e8743b026cb72be14ae25c98f2639f44f";
+
 /// The largest index read, and a signature's size.
 const MOST_INDEX: u64 = 4 << 20;
 const SIGNATURE: u64 = 64;
@@ -31,13 +36,23 @@ impl Repository {
     }
 
     /// The repository the browser is told of: the file `BEK_BROWSER_REPOSITORY`
-    /// names, else `repository` in the browser's config folder; `None` for
-    /// none.
+    /// names, else `repository` in the browser's config folder, else
+    /// bek-family's store; `None` when the file named names none.
     #[must_use]
     pub fn of_desktop() -> Option<Self> {
         let named = std::env::var_os("BEK_BROWSER_REPOSITORY").map(PathBuf::from);
         let file = named.unwrap_or_else(|| config_folder().join("repository"));
-        Self::parse(&std::fs::read_to_string(file).ok()?)
+        match std::fs::read_to_string(&file) {
+            Ok(text) => Self::parse(&text),
+            Err(_) if std::env::var_os("BEK_BROWSER_REPOSITORY").is_none() => Self::bek_family(),
+            Err(_) => None,
+        }
+    }
+
+    /// bek-family's store.
+    #[must_use]
+    pub fn bek_family() -> Option<Self> {
+        Self::parse(BEK_FAMILY)
     }
 
     /// The address of a file of the repository.
@@ -100,6 +115,8 @@ mod tests {
         assert_eq!(repository.at("index.json"), "https://store.bek.uz/index.json");
         assert!(Repository::parse("url: https://store.bek.uz\nkey: 12").is_none());
         assert!(Repository::parse("key: 00").is_none());
+        let store = Repository::bek_family().expect("bek-family's store is named rightly");
+        assert_eq!(store.at("index.json"), "https://bek-family.github.io/store/index.json");
     }
 
     #[test]
