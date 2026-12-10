@@ -130,6 +130,16 @@ impl Screen {
         self.changed = true;
     }
 
+    /// The open popup as last drawn: where it is on the screen, and its
+    /// pixels, premultiplied RGBA, the rect's size.
+    #[must_use]
+    pub fn popup_pixels(&self) -> Option<(Rect, &[u8])> {
+        let canvas = self.popup.as_ref()?.canvas.as_ref()?;
+        let rect = self.popup_rect()?;
+        let drawn = Rect::new(rect.x, rect.y, canvas.width() as f32, canvas.height() as f32);
+        Some((drawn, canvas.rgba()))
+    }
+
     /// The popup closed.
     pub fn close_popup(&mut self) {
         self.changed |= self.popup.take().is_some();

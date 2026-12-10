@@ -62,8 +62,10 @@ pub struct AppTab {
     /// Its name and its title, once its manifest is read.
     name: Option<String>,
     title: Option<String>,
-    /// What a finger, or a held button, is doing to the page.
+    /// What a finger, or a held button, is doing to the page; the page it
+    /// flicked, moving on.
     drag: page::Drag,
+    flick: page::Flick,
     pressed: Option<input::Press>,
     /// The text field in focus: its caret, what is selected in it; what a
     /// person copied or cut from it, for the clipboard; when its caret
@@ -173,6 +175,7 @@ impl AppTab {
             name: None,
             title: None,
             drag: page::Drag::default(),
+            flick: page::Flick::default(),
             pressed: None,
             editor: page::Editor::new(Instant::now()),
             field_copied: None,
@@ -232,15 +235,19 @@ impl AppTab {
     /// The app updated if it has something to answer (a frame it asked
     /// for, a fetch answered): whether its page changed.
     pub fn tick(&mut self, now: Instant) -> bool {
-        let State::Running(app) = &self.state else {
+        if !matches!(self.state, State::Running(_)) {
             return false;
-        };
+        }
         // The caret blinks: drawn again, and woken for its next blink — a
         // time to come, so the window is not woken over and over at once.
         if self.blink_at.is_some_and(|blink| now >= blink) {
             self.blink_at = self.editor.next_blink(now);
             self.redraw = true;
         }
+        self.fling(now);
+        let State::Running(app) = &self.state else {
+            return false;
+        };
         if !app.wants_update(now) {
             return false;
         }
@@ -252,7 +259,10 @@ impl AppTab {
     #[must_use]
     pub fn next_frame(&self) -> Option<Instant> {
         match &self.state {
-            State::Running(app) => app.next_frame().into_iter().chain(self.blink_at).min(),
+            State::Running(app) => {
+                let flick = self.flick.next_frame();
+                app.next_frame().into_iter().chain(self.blink_at).chain(flick).min()
+            }
             _ => None,
         }
     }
@@ -291,6 +301,21 @@ impl AppTab {
                 draw_status(canvas, fonts, (dark, device, language), None);
             }
             State::Failed(why) => draw_status(canvas, fonts, (dark, device, language), Some(why)),
+        }
+    }
+
+    /// The page a finger flicked moved on to `now`, stopped at its end.
+    fn fling(&mut self, now: Instant) {
+        let State::Running(app) = &mut self.state else {
+            return;
+        };
+        let Some((by, at)) = self.flick.step(now, self.viewport.scale) else {
+            return;
+        };
+        if page::scroll_at(app.page().0, self.viewport, at, (-by.0, -by.1)) {
+            self.redraw = true;
+        } else {
+            self.flick.stop();
         }
     }
 
@@ -659,6 +684,26 @@ mod tests {
         );
         app.input(AppInput::Text(">".into()), &mut fonts);
         assert!(page_text(&mut app).contains("\">salom bek\""), "{}", page_text(&mut app));
+    }
+
+    #[test]
+    fn a_long_press_gives_its_press_up_and_keeps_what_was_selected_for_its_menu() {
+        let mut fonts = Fonts::new();
+        let (mut app, at) = notepad(&mut fonts);
+        app.input(AppInput::Press { at, count: 1, shift: false }, &mut fonts);
+        app.input(AppInput::Release { at }, &mut fonts);
+        app.input(AppInput::Text("salom".into()), &mut fonts);
+        app.input(AppInput::SelectAll, &mut fonts);
+        assert_eq!(app.abilities().map(|offered| offered.len()), Some(4), "all selected");
+        // A finger down on the field puts the caret there; held still, it
+        // is a long press: the press given up, the menu asked for.
+        app.input(AppInput::Press { at, count: 1, shift: false }, &mut fonts);
+        assert_eq!(app.abilities().map(|offered| offered.len()), Some(2), "caret only");
+        app.input(AppInput::Cancel, &mut fonts);
+        app.input(AppInput::Menu { at }, &mut fonts);
+        assert_eq!(app.abilities().map(|offered| offered.len()), Some(4), "selected again");
+        app.input(AppInput::Copy, &mut fonts);
+        assert_eq!(app.take_copied(), Some(("salom".into(), false)));
     }
 
     #[test]

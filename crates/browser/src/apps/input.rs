@@ -1,6 +1,7 @@
 //! The mouse and the keyboard on an app's page, as a desktop's: a click
 //! is a tap, a held button dragged is a finger dragged (scrolling,
-//! swiping), the wheel scrolls, the pointer hovers. A text field edits
+//! swiping, and let go while moving, the page moving on), the wheel
+//! scrolls, the pointer hovers. A text field edits
 //! as a desktop's does (`page::Editor`): a caret put by a click, text
 //! selected by dragging over it or with Shift, the arrows, Home and End,
 //! Backspace and Delete, a word at a time with Control; copied, cut and
@@ -39,6 +40,10 @@ pub enum AppInput {
     Release {
         at: (f32, f32),
     },
+    /// The button's press given up, nothing tapped: a phone's system took
+    /// the touch over, or it became a long press that opened a field's
+    /// menu.
+    Cancel,
     Move {
         at: (f32, f32),
     },
@@ -129,13 +134,15 @@ impl FieldKind {
 
 /// A held button: where it went down, where it is, whether it has moved
 /// far enough to be a drag, and whether it went down on a text field —
-/// whose text a drag then selects.
-#[derive(Clone, Copy, Debug)]
+/// whose text a drag then selects; and the field in focus as it was before
+/// the press, for a press given up to put it back.
+#[derive(Clone, Debug)]
 pub(super) struct Press {
     from: (f32, f32),
     last: (f32, f32),
     dragging: bool,
     on_field: bool,
+    before: page::Editor,
 }
 
 impl AppTab {
@@ -149,6 +156,7 @@ impl AppTab {
         let mut hand = Hand {
             pressed: &mut self.pressed,
             drag: &mut self.drag,
+            flick: &mut self.flick,
             editor: &mut self.editor,
             copied: &mut self.field_copied,
             document: app.page().0,
@@ -204,10 +212,12 @@ impl AppTab {
 }
 
 /// What a hand on the page acts on: the button it holds, the finger's
-/// drag, the field it types in, the page and where it is drawn.
+/// drag and the page it flicked, the field it types in, the page and where
+/// it is drawn.
 struct Hand<'a> {
     pressed: &'a mut Option<Press>,
     drag: &'a mut page::Drag,
+    flick: &'a mut page::Flick,
     editor: &'a mut page::Editor,
     copied: &'a mut Option<String>,
     document: &'a mut page::dom::Document,
@@ -222,6 +232,7 @@ impl Hand<'_> {
         match input {
             AppInput::Press { at, count, shift } => self.press(at, count, shift),
             AppInput::Release { at } => self.release(at),
+            AppInput::Cancel => self.cancel(),
             AppInput::Move { at } => self.moved(at),
             AppInput::Leave => self.document.hovered.take().is_some(),
             AppInput::Scroll { at, dx, dy } => {
@@ -252,9 +263,12 @@ impl Hand<'_> {
     /// The button pressed: on a text field, its caret put there (or its
     /// word, or all of it, selected); elsewhere, what is under it pressed.
     fn press(&mut self, at: (f32, f32), count: u32, shift: bool) -> bool {
+        // A finger put down stops a page it flicked, as a phone's does.
+        self.flick.stop();
+        let before = self.editor.clone();
         let parts = (&mut *self.document, self.viewport, &mut *self.fonts);
         let on_field = self.editor.press(parts, at, (count, shift), self.now);
-        *self.pressed = Some(Press { from: at, last: at, dragging: false, on_field });
+        *self.pressed = Some(Press { from: at, last: at, dragging: false, on_field, before });
         let under = page::element_at(self.document, self.viewport, self.fonts, at);
         self.document.pressed = under;
         true
@@ -266,7 +280,12 @@ impl Hand<'_> {
         self.document.pressed = None;
         match self.pressed.take() {
             Some(press) if press.on_field && press.dragging => false,
-            Some(press) if press.dragging => self.drag.released(self.document),
+            Some(press) if press.dragging => {
+                if *self.drag == page::Drag::Scrolling {
+                    self.flick.released(at, self.now, self.viewport.scale);
+                }
+                self.drag.released(self.document)
+            }
             Some(_) => page::tap(self.document, self.viewport, self.fonts, at),
             None => false,
         };
@@ -292,6 +311,23 @@ impl Hand<'_> {
             return self.editor.drag(parts, at, self.now);
         }
         self.drag.moved(self.document, self.viewport, self.fonts, at, by);
+        if *self.drag == page::Drag::Scrolling {
+            self.flick.moved(by, self.now);
+        }
+        true
+    }
+
+    /// The press given up: nothing tapped, a swipe put back, and the field
+    /// in focus as it was before it — what was selected there kept for
+    /// the menu a long press asks for next.
+    fn cancel(&mut self) -> bool {
+        self.document.pressed = None;
+        match self.pressed.take() {
+            Some(press) if press.dragging && !press.on_field => self.document.shift = None,
+            Some(press) if !press.dragging => *self.editor = press.before,
+            _ => {}
+        }
+        *self.drag = page::Drag::default();
         true
     }
 

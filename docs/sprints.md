@@ -589,8 +589,51 @@ sinaldi, `cargo xtask apk --install` bilan.
   o'chmay qolardi.
 
 **Qilinmaganlar (keyingi qadam, egasi aytsa):** video (Rasmlardagi video
-darhol tugaydi), telefon kamerasi, maydonni uzoq bosganda menyu (joylash
-hozircha klaviaturaning clipboard tugmasi bilan), web sahifadan yuklab
-olish, aylantirishda inertsiya; menyu ochiq turganda web sahifa
-yashiriladi. APK debug kaliti bilan imzolangan; MIUI har o'rnatishda
-"USB orqali o'rnatish"ni so'raydi.
+darhol tugaydi), telefon kamerasi. Uzoq bosish menyusi, inertsiya, web
+sahifa ustidagi menyu va yuklab olish B8.1'da qilindi. APK debug kaliti
+bilan imzolangan; MIUI har o'rnatishda "USB orqali o'rnatish"ni so'raydi.
+
+## B8.1 — Telefonda qolgan to'rttasi
+
+Egasining so'rovi (2026-12-10): "1-4 ni qil" — B8'da qilinmaganlardan
+dvigatel va brauzerga tegishlilari (video va kamera Bek OS'ga o'tmagani
+uchun keyinga qoldi).
+
+| ID | Ish |
+|---|---|
+| B8.1-1 | Matn maydonini uzoq bosganda menyu: Kesish, Nusxalash, Joylash, Hammasini belgilash — ilova maydonida ham, manzil satrida ham |
+| B8.1-2 | Inertsiya: barmoq tez surib qo'yib yuborgan sahifa sekinlashib aylanishda davom etadi (bek-sdk `page::Flick`; ilova sahifalari, boshlang'ich sahifa, sozlamalar) |
+| B8.1-3 | Panel menyusi va manzil takliflari web sahifa ustida ko'rinadi (sahifa yashirilmaydi) |
+| B8.1-4 | Web sahifadan yuklab olish: fayl Downloads'ga, tizim bildirishnomasi bilan |
+
+**Holati (2026-12-10): yopildi.** Poco'da sinaldi:
+
+- **Menyu:** Eslatmalar sarlavhasida uzoq bosish — o'zbekcha menyu,
+  belgilanmagan matnda Kesish/Nusxalash o'chiq; "Hammasini belgilash",
+  keyin yana uzoq bosish — belgilash saqlanadi, to'rttasi faol;
+  "Nusxalash" → matn qismida "Joylash" matnni qo'ydi. Manzil satrida ham
+  menyu chiqadi. Topilma: barmoq tekkan zahoti ketgan oddiy bosish
+  belgilashni olib tashlardi — endi bekor qilingan bosish (`AppInput::
+  Cancel`) maydonni avvalgi holiga qaytaradi (yadroda test bilan); uzoq
+  bosish har sikl aylanishida tekshiriladi, chunki ushlab turilgan barmoq
+  to'xtovsiz MOVE yuboradi va kutish hech tugamaydi.
+- **Inertsiya:** boshlang'ich sahifada 500 px surish, C# Vazifalar'da 20
+  vazifali ro'yxat — sahifa sekinlashib davom etadi, chekkada to'xtaydi.
+  bek-sdk `ca062ce`/`2cd6d8e` (`page::Flick`, 4 test). Desktopda sichqon
+  bilan sudrash GTK'da qo'yib yuborish bermaydi — u yerda touchpad'ning
+  o'z kinetik aylantirishi bor.
+- **Web ustidagi popup:** menyu va manzil takliflari WebView ustidagi
+  qatlamda (`PopupLayer.java`), qatlam har teginishni brauzerga uzatadi:
+  masshtab "+" bosildi (110%), tashqariga bosish menyuni yopdi, sahifa
+  doim ko'rinib turdi.
+- **Yuklab olish:** v0.1.0 relizidagi `SHA256SUMS` Downloads'ga to'g'ri
+  nom bilan (server bergan `filename`; eski WebView `.bin` qo'shardi),
+  "SHA256SUMS yuklab olinmoqda" xabari va tizim bildirishnomasi bilan.
+  Topilma: yuklab olishdan keyin tab manzili yuklab olish havolasi bo'lib
+  qolar va sessiya tiklanganda fayl qayta yuklanardi — endi sahifa o'z
+  manzilini qayta aytadi, sahifasiz tab `about:blank` bo'ladi;
+  qayta ishga tushirishda yuklanmasligi tekshirildi.
+
+Telefondagi Android System WebView 103 (2022) — GitHub'ning yangi
+JavaScript'i unda ishlamaydi (`Promise.withResolvers`); Play Market'dan
+yangilash kerak. Sinov fayllari va ma'lumotlari o'chirildi.

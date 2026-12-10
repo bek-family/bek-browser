@@ -54,6 +54,11 @@ public final class BrowserActivity extends GameActivity {
     private final Pickers pickers = new Pickers(this);
     /** The web's pages, a WebView a tab. */
     private final WebPanes webs = new WebPanes(this);
+    /** A text field's menu, at a long press. */
+    private final FieldMenu fieldMenu = new FieldMenu(this);
+    /** The bar's popup over a web page, every touch on it the browser's. */
+    private final PopupLayer popupLayer =
+        new PopupLayer(this, (view, touch) -> processMotionEvent(touch));
 
     @Override
     protected void onCreate(Bundle state) {
@@ -275,6 +280,26 @@ public final class BrowserActivity extends GameActivity {
     /** What tab `tab`'s page said of itself since last asked (WebPanes' news). */
     public String[] webNews(long tab) {
         return webs.news(tab);
+    }
+
+    /** The bar's popup shown over a web page: its place, size and premultiplied RGBA. */
+    public void popupShow(int x, int y, int width, int height, byte[] rgba) {
+        main.post(() -> popupLayer.show(x, y, width, height, rgba));
+    }
+
+    public void popupHide() {
+        main.post(popupLayer::hide);
+    }
+
+    /** A text field's menu shown at (`x`, `y`): its items, and those that may be chosen. */
+    public void fieldMenu(int x, int y, String[] labels, boolean[] enabled) {
+        fieldMenu.opening();
+        main.post(() -> fieldMenu.show(x, y, labels, enabled));
+    }
+
+    /** What became of the field's menu (FieldMenu's NONE, OPEN, DISMISSED, or the item chosen). */
+    public int menuChosen() {
+        return fieldMenu.chosen();
     }
 
     /** The keyboard's focus taken back from a web page, for the browser's own fields. */

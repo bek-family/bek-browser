@@ -25,13 +25,22 @@ impl Window {
     }
 
     /// When the tab in front, or the one whose app plays the song, wants
-    /// its next frame, if one does: the platform's window sends
+    /// its next frame, if one does — the start page or the settings too,
+    /// while a drag let go leaves them moving: the platform's window sends
     /// [`super::Event::Tick`] then.
     #[must_use]
     pub fn next_wake(&self) -> Option<Instant> {
-        let woken = [Some(self.tabs.current().id), self.media.sounding];
+        let front = self.tabs.current().id;
+        let woken = [Some(front), self.media.sounding];
         let frames = woken.into_iter().flatten().filter_map(|tab| self.apps.get(&tab));
-        frames.filter_map(AppTab::next_frame).min()
+        let own = if self.starts.contains(&front) {
+            self.start_page.next_frame()
+        } else if self.settings_tabs.contains(&front) {
+            self.settings_page.next_frame()
+        } else {
+            None
+        };
+        frames.filter_map(AppTab::next_frame).chain(own).min()
     }
 
     /// Whether the tab `tab` shows an app.
@@ -268,6 +277,11 @@ impl Window {
         }
         let front = self.tabs.current().id;
         let now = Instant::now();
+        if self.starts.contains(&front) {
+            self.redraws.start |= self.start_page.fling(now);
+        } else if self.settings_tabs.contains(&front) {
+            self.redraws.start |= self.settings_page.fling(now);
+        }
         for (tab, app) in &mut self.apps {
             let started = app.poll();
             // The app that plays the song follows it from behind too.

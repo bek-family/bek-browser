@@ -11,21 +11,22 @@ use std::time::{Duration, Instant};
 
 use android_activity::input::{InputEvent, KeyAction, KeyEvent, MotionAction, MotionEvent};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
-use browser::apps::AppInput;
+use browser::apps::{Ability, AppInput, FIELD_MENU};
 use browser::input::{Key, Modifiers};
 use browser::settings::Look;
 use browser::tabs::TabId;
 use browser::window_buttons::WindowButtons;
 use browser::{Event, Window};
 
+use crate::frame;
 use crate::java::Java;
 use crate::keyboard::{Field, Keyboard};
 use crate::keys::{self, Pressed};
-use crate::layout::Insets;
+use crate::layout::{Insets, Part};
 use crate::media::Media;
 use crate::picks::Kind;
 use crate::screen::Screen;
-use crate::touch::{Finger, Motion, Scene};
+use crate::touch::{Finger, LongPress, Motion, Scene};
 use crate::web::Webs;
 
 /// How long the screen's foot is measured again after the keyboard came
@@ -33,8 +34,13 @@ use crate::web::Webs;
 const SETTLING: Duration = Duration::from_millis(700);
 /// How often it is measured meanwhile.
 const SETTLE_STEP: Duration = Duration::from_millis(50);
-/// How often the system's pickers open are asked whether they closed.
+/// How often the system's pickers open, and a field's menu, are asked
+/// whether they closed.
 const PICKING_STEP: Duration = Duration::from_millis(200);
+const MENU_STEP: Duration = Duration::from_millis(100);
+/// What `FieldMenu.java` says of a menu still open, and of none.
+const MENU_OPEN: i32 = -2;
+const MENU_NONE: i32 = -3;
 
 /// What the activity said, kept until its callback has returned.
 #[derive(Clone, Copy, Debug)]
@@ -117,9 +123,20 @@ pub struct Shell {
     picking: Vec<(TabId, u32, Kind)>,
     /// The web's pages, a WebView a tab.
     webs: Webs,
+    /// The field whose menu is open, at a long press.
+    menu: Option<MenuFor>,
+    /// The print of the popup shown over a web page, while one is.
+    layer: Option<u64>,
     life: Life,
     /// Events effects gave, sent after the one that gave them.
     queue: VecDeque<Event>,
+}
+
+/// Whose text field a menu is for: an app's, or the bar's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuFor {
+    App(TabId),
+    Bar,
 }
 
 /// Where the browser is in its life.
@@ -183,6 +200,8 @@ impl Shell {
             media: Media::default(),
             picking: Vec::new(),
             webs: Webs::default(),
+            menu: None,
+            layer: None,
             life: Life::Running,
             queue: VecDeque::new(),
         })
@@ -234,9 +253,13 @@ impl Shell {
         let front = self.core.tabs().current().id;
         let wakes = [self.core.next_wake(), self.media.next(), self.webs.next(front)];
         let wake = wakes.into_iter().flatten().map(|at| at.saturating_duration_since(now));
-        let steps =
-            [sliding.then_some(SETTLE_STEP), (!self.picking.is_empty()).then_some(PICKING_STEP)];
-        steps.into_iter().flatten().chain(wake).min()
+        let steps = [
+            sliding.then_some(SETTLE_STEP),
+            (!self.picking.is_empty()).then_some(PICKING_STEP),
+            self.menu.is_some().then_some(MENU_STEP),
+        ];
+        let held = self.finger.long_press_due().map(|at| at.saturating_duration_since(now));
+        steps.into_iter().flatten().chain(wake).chain(held).min()
     }
 
     fn happen(&mut self, happened: Happened) {
@@ -293,6 +316,7 @@ impl Shell {
             let said = self.webs.news(&self.java, front);
             self.send_all(said);
         }
+        self.poll_menu();
         let mut closed = Vec::new();
         self.picking.retain(|(tab, id, kind)| match self.java.picked(*id) {
             Some(said) => {
@@ -340,6 +364,79 @@ impl Shell {
             self.stale = Stale::ALL;
             self.java.bar_icons(!dark);
         }
+    }
+}
+
+/// A text field's menu, at a long press.
+impl Shell {
+    /// The finger held still made a long press, if it is time: the menu of
+    /// the field under it shown, with what may be done there — an app's
+    /// field's, or the bar's while it is typed in.
+    fn long_press(&mut self) {
+        let Some(scene) = self.scene() else {
+            return;
+        };
+        let Some((events, press)) = self.finger.long_press(Instant::now(), &scene) else {
+            return;
+        };
+        self.send_all(events);
+        let Some((target, offered)) = self.offered(press) else {
+            return;
+        };
+        let language = self.core.language();
+        let labels = FIELD_MENU.map(|(_, words)| language.text(words).to_owned());
+        let enabled = FIELD_MENU.map(|(ability, _)| offered.contains(&ability));
+        self.java.field_menu(press.at, &labels, &enabled);
+        self.menu = Some(target);
+    }
+
+    /// Whose menu a long press opens, and what it offers; none where no
+    /// text field is.
+    fn offered(&mut self, press: LongPress) -> Option<(MenuFor, Vec<Ability>)> {
+        match (press.part, press.tab) {
+            (Part::Page, Some(tab)) => Some((MenuFor::App(tab), self.core.app_abilities(tab)?)),
+            (Part::Bar, _) if self.core.editing().is_some() || self.core.finding().is_some() => {
+                Some((MenuFor::Bar, FIELD_MENU.map(|(ability, _)| ability).to_vec()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The field's menu asked what became of it: the item chosen done.
+    fn poll_menu(&mut self) {
+        let Some(target) = self.menu else {
+            return;
+        };
+        let chosen = self.java.menu_chosen().unwrap_or(MENU_NONE);
+        if chosen == MENU_OPEN {
+            return;
+        }
+        self.menu = None;
+        let Some((ability, _)) = usize::try_from(chosen).ok().and_then(|item| FIELD_MENU.get(item))
+        else {
+            return;
+        };
+        let event = match target {
+            MenuFor::App(tab) => {
+                let input = match ability {
+                    Ability::Cut => AppInput::Cut,
+                    Ability::Copy => AppInput::Copy,
+                    Ability::SelectAll => AppInput::SelectAll,
+                    Ability::Paste => AppInput::Paste(self.java.paste().unwrap_or_default()),
+                };
+                Event::App { tab, input }
+            }
+            MenuFor::Bar => {
+                let letter = match ability {
+                    Ability::Cut => 'x',
+                    Ability::Copy => 'c',
+                    Ability::Paste => 'v',
+                    Ability::SelectAll => 'a',
+                };
+                Event::Key { key: Key::Character(letter), modifiers: Modifiers::CONTROL }
+            }
+        };
+        self.send(event);
     }
 }
 
@@ -469,6 +566,9 @@ impl Shell {
 /// Following the core: the screen laid out and drawn, the keyboard shown.
 impl Shell {
     fn follow(&mut self) {
+        // Looked for after whatever woke the loop: a finger held still
+        // still sends moves, so the time it is due may never time out.
+        self.long_press();
         let bar = self.core.bar_height();
         if self.screen.lay_out(bar, self.insets, self.scale) {
             self.stale = Stale::ALL;
@@ -484,15 +584,31 @@ impl Shell {
         self.screen.show(self.dark);
     }
 
-    /// The web page in front shown over the page's place, unless a popup
-    /// is open there, which it would cover.
+    /// The web page in front shown over the page's place; a popup of the
+    /// bar open over it shown in the layer above it, sent again each time
+    /// it is drawn otherwise.
     fn follow_web(&mut self) {
         let Some(layout) = self.screen.layout else {
             return;
         };
         let front = self.core.tabs().current().id;
-        let covered = self.screen.popup.is_some();
-        self.webs.follow(&self.java, front, layout.page(), covered);
+        self.webs.follow(&self.java, front, layout.page());
+        let over = self.screen.popup_pixels().filter(|_| self.webs.has(front));
+        match over {
+            Some((rect, rgba)) => {
+                let print =
+                    frame::print(rgba) ^ u64::from(rect.x.to_bits()) ^ u64::from(rect.y.to_bits());
+                if self.layer != Some(print) {
+                    self.java.popup_show(rect, rgba);
+                    self.layer = Some(print);
+                }
+            }
+            None => {
+                if self.layer.take().is_some() {
+                    self.java.popup_hide();
+                }
+            }
+        }
     }
 
     fn follow_popup(&mut self) {

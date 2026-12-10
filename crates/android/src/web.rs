@@ -1,6 +1,6 @@
 //! The web's pages on a phone: a WebView a tab (`WebPanes.java`) over the
-//! page's place, the one of the tab in front shown — and hidden while a
-//! popup of the bar is open, which it would cover. What the page in front
+//! page's place, the one of the tab in front shown; a popup of the bar is
+//! shown over it in a layer of its own (`PopupLayer.java`). What the page in front
 //! says of itself is asked four times a second and handed to the core as
 //! the desktop's WebKit tells it: its address, its title, how far it has
 //! loaded, where it can go, an app a link led to.
@@ -100,9 +100,12 @@ mod panes {
             self.pages.insert(tab, Said::default());
         }
 
-        pub fn load(&self, java: &Java, tab: TabId, uri: &str) {
-            if self.has(tab) {
+        /// `tab`'s page sent to `uri`: the address the tab now shows, until
+        /// the page says another (a download's stays on the page it was).
+        pub fn load(&mut self, java: &Java, tab: TabId, uri: &str) {
+            if let Some(said) = self.pages.get_mut(&tab) {
                 java.web_load(tab.0, uri);
+                uri.clone_into(&mut said.address);
             }
         }
 
@@ -135,14 +138,13 @@ mod panes {
             }
         }
 
-        /// The page of `front` shown at `rect`, unless it is `covered`;
-        /// the others hidden.
-        pub fn follow(&mut self, java: &Java, front: TabId, rect: Rect, covered: bool) {
+        /// The page of `front` shown at `rect`; the others hidden.
+        pub fn follow(&mut self, java: &Java, front: TabId, rect: Rect) {
             if self.placed != Some(rect) {
                 java.web_place(rect);
                 self.placed = Some(rect);
             }
-            let shown = (self.has(front) && !covered).then_some(front);
+            let shown = self.has(front).then_some(front);
             if shown != self.shown {
                 java.web_show(shown.map(|tab| tab.0));
                 self.shown = shown;

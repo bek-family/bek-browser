@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The few words the Java side says itself; the browser's own are in
+     crates/browser/ui. -->
+<resources>
+    <string name="downloading">Downloading %1$s</string>
+    <string name="cannot_download">This file cannot be downloaded</string>
+</resources>

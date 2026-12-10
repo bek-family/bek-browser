@@ -2,6 +2,8 @@
 //! menu goes to the tab that shows it), a click on it changing a setting,
 //! kept at once and carried out.
 
+use std::time::Instant;
+
 use super::{Effect, Outcome, Window};
 use crate::address;
 use crate::apps::AppInput;
@@ -45,7 +47,7 @@ impl Window {
                 self.settings_page.press(fonts, Some(*at));
                 Vec::new()
             }
-            AppInput::Release { .. } if self.settings_page.release() => Vec::new(),
+            AppInput::Release { .. } if self.settings_page.release(Instant::now()) => Vec::new(),
             AppInput::Release { at } => {
                 let profile = self.profile.borrow();
                 let about = About {
@@ -57,7 +59,7 @@ impl Window {
                 change.map_or_else(Vec::new, |change| self.change(change))
             }
             AppInput::Move { at } => {
-                let moved = self.settings_page.drag(*at);
+                let moved = self.settings_page.drag(*at, Instant::now());
                 self.redraws.start |=
                     moved.unwrap_or_else(|| self.settings_page.hover(fonts, Some(*at)).1);
                 Vec::new()

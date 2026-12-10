@@ -5,6 +5,8 @@
 //! desktop's apps, and the way to remove it. A page of Bek's engine
 //! (`ui/start.html`), drawn by the browser.
 
+use std::time::Instant;
+
 use page::dom::NodeId;
 use render::{Canvas, Fonts};
 
@@ -171,15 +173,27 @@ impl StartPage {
         self.view.press(fonts, at);
     }
 
-    /// The press held moved to `at`: the page scrolled once it is a drag.
-    /// `None` with nothing held; else whether the page moved.
-    pub fn drag(&mut self, at: (f32, f32)) -> Option<bool> {
-        self.view.drag(at)
+    /// The press held moved to `at` at `now`: the page scrolled once it is
+    /// a drag. `None` with nothing held; else whether the page moved.
+    pub fn drag(&mut self, at: (f32, f32), now: Instant) -> Option<bool> {
+        self.view.drag(at, now)
     }
 
-    /// The press let go: whether it was a drag, which clicks nothing.
-    pub fn release(&mut self) -> bool {
-        self.view.release()
+    /// The press let go at `now`: whether it was a drag, which clicks
+    /// nothing and may leave the page moving on.
+    pub fn release(&mut self, now: Instant) -> bool {
+        self.view.release(now)
+    }
+
+    /// The page a drag left moving moved on to `now`: whether it moved.
+    pub fn fling(&mut self, now: Instant) -> bool {
+        self.view.fling(now)
+    }
+
+    /// When the page a drag left moving next moves, while it does.
+    #[must_use]
+    pub fn next_frame(&self) -> Option<Instant> {
+        self.view.next_frame()
     }
 
     /// The page scrolled by `by` at a place: whether it moved.

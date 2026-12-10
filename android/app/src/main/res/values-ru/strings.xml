@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloading">Загрузка: %1$s</string>
+    <string name="cannot_download">Этот файл нельзя скачать</string>
+</resources>

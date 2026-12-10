@@ -8,7 +8,7 @@
 //! them freed. A Java exception is cleared, the call then saying nothing.
 
 use android_activity::AndroidApp;
-use jni::objects::{JIntArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JBooleanArray, JIntArray, JObject, JObjectArray, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 
 use crate::layout::Insets;
@@ -225,6 +225,58 @@ impl Java {
             strings(env, array)
         })
         .flatten()
+    }
+
+    /// The bar's popup shown over a web page at `rect`: its pixels,
+    /// premultiplied RGBA, as large as the rect.
+    pub fn popup_show(&self, rect: render::Rect, rgba: &[u8]) {
+        self.call(|env, activity| {
+            let pixels = env.byte_array_from_slice(rgba)?;
+            let sides = [rect.x, rect.y, rect.width, rect.height].map(|side| side.round() as i32);
+            let arguments = [
+                JValue::Int(sides[0]),
+                JValue::Int(sides[1]),
+                JValue::Int(sides[2]),
+                JValue::Int(sides[3]),
+                JValue::Object(&pixels),
+            ];
+            env.call_method(activity, "popupShow", "(IIII[B)V", &arguments)?.v()
+        });
+    }
+
+    /// The bar's popup over a web page taken away.
+    pub fn popup_hide(&self) {
+        self.call(|env, activity| env.call_method(activity, "popupHide", "()V", &[])?.v());
+    }
+
+    /// A text field's menu shown at `at` on the screen: its items'
+    /// `labels`, and which are `enabled`.
+    pub fn field_menu(&self, at: (f32, f32), labels: &[String], enabled: &[bool]) {
+        self.call(|env, activity| {
+            let texts =
+                env.new_object_array(labels.len() as i32, "java/lang/String", JObject::null())?;
+            for (place, label) in labels.iter().enumerate() {
+                let label = env.new_string(label)?;
+                env.set_object_array_element(&texts, place as i32, label)?;
+            }
+            let flags: JBooleanArray<'_> = env.new_boolean_array(enabled.len() as i32)?;
+            let bytes: Vec<u8> = enabled.iter().map(|&on| u8::from(on)).collect();
+            env.set_boolean_array_region(&flags, 0, &bytes)?;
+            let arguments = [
+                JValue::Int(at.0.round() as i32),
+                JValue::Int(at.1.round() as i32),
+                JValue::Object(&texts),
+                JValue::Object(&flags),
+            ];
+            let signature = "(II[Ljava/lang/String;[Z)V";
+            env.call_method(activity, "fieldMenu", signature, &arguments)?.v()
+        });
+    }
+
+    /// What became of the field's menu (`FieldMenu.java`'s: none, open,
+    /// dismissed, or the item chosen).
+    pub fn menu_chosen(&self) -> Option<i32> {
+        self.call(|env, activity| env.call_method(activity, "menuChosen", "()I", &[])?.i())
     }
 
     /// The keyboard's focus taken back from a web page.
