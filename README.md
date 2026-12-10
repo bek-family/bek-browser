@@ -3,7 +3,7 @@
 A desktop browser for two kinds of pages: the web as it is, and **Bek apps** —
 WebAssembly components that open from a link like a site, but are drawn by
 the browser's own engine, with no JavaScript, in a sandbox whose every
-permission is declared and granted. Linux first; Windows later.
+permission is declared and granted. Linux and Android; Windows later.
 
 ```
 ┌ window ───────────────────────────────────────────────────┐
@@ -45,7 +45,10 @@ start opens, and clearing history and sites' data. B6 packed it: a `.deb`
 and a Flatpak, a desktop entry and an icon, one browser that takes the
 links other programs open, the default browser when asked, and a check for
 newer releases. Since then: apps open from any site's address or link, and
-go on the desktop in windows of their own. How to use it:
+go on the desktop in windows of their own. B8 put it on Android phones:
+the same core, shown in a GameActivity, the web in a WebView a tab, apps
+from the store with the phone's own keyboard, its pickers and its player.
+How to use it:
 [`docs/guide.md`](docs/guide.md). The plan and the sprints are in Uzbek:
 [`docs/plan.md`](docs/plan.md), [`docs/sprints.md`](docs/sprints.md).
 
@@ -59,6 +62,7 @@ go on the desktop in windows of their own. How to use it:
 | B5 | History, bookmarks, sessions, settings, private windows, blocking — **done** |
 | B6 | Packages: `.deb`, Flatpak; the default browser; updates; the guide — **done** |
 | B7 | Windows |
+| B8 | Android, a browser among the phone's apps — **done** |
 
 ## Installing
 
@@ -80,6 +84,12 @@ From this checkout:
 ```
 
 `cargo xtask deb` and `cargo xtask flatpak` build the packages (below).
+On Android 9 or newer, from this checkout with a phone adb sees:
+
+```sh
+cargo xtask apk --install                        # build, install, start
+```
+
 The guide says the rest: [`docs/guide.md`](docs/guide.md).
 
 ## The store
@@ -141,6 +151,7 @@ cargo xtask shot [address,…] [out.png] [theme]       # under Xvfb, to a PNG
 cargo xtask try --open a.html "click 600 64" "type bek.uz" "key Return" "shot x"
 cargo xtask deb                                      # target/deb/bek-browser_<version>_<arch>.deb
 cargo xtask flatpak                                  # target/flatpak/bek-browser.flatpak
+cargo xtask apk [--install]                          # target/apk/bek-browser.apk
 ```
 
 `cargo xtask deb` builds for release and packs a Debian package that
@@ -150,6 +161,13 @@ machine's `dpkg` knows them (GTK 4.20 and WebKitGTK 2.50 at least).
 `packaging/flatpak` offline with flatpak-builder on GNOME's runtime 50;
 it needs `flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50
 org.freedesktop.Sdk.Extension.rust-stable//25.08`.
+
+`cargo xtask apk` builds `crates/android` for release with cargo-ndk
+(64-bit ARM, Android 9 and later) into `android/`'s `jniLibs`, then the
+APK with Gradle; `--install` puts it on the phone adb sees and starts it.
+It needs the Android SDK (`ANDROID_HOME`, else `~/Android/Sdk`) with an NDK,
+`cargo install cargo-ndk`, a JDK and `rustup target add
+aarch64-linux-android`.
 
 `cargo xtask try` drives the browser under Xvfb with xdotool — clicks,
 drags, keys, typing — and saves its window, popups included, between the
@@ -178,8 +196,10 @@ on the desktop.
 | `crates/browser` | The browser's logic, apart from any window: tabs, the bar, the field, keys, addresses, the store, history, settings |
 | `crates/browser/ui` | Its own pages' markup and CSS; `words/` their Uzbek and Russian |
 | `crates/linux` | The window on Linux: GTK 4, WebKitGTK |
+| `crates/android` | The window on Android: GameActivity, the phone's keyboard, WebView |
+| `android` | The Android app's Gradle project and its Java side |
 | `crates/bek-browser` | The program |
-| `xtask` | `check`, `run`, `shot`, `try`, `deb`, `flatpak` |
+| `xtask` | `check`, `run`, `shot`, `try`, `deb`, `flatpak`, `apk` |
 | `packaging` | The desktop entry, the icon, the metainfo; `flatpak/` the Flatpak's manifest |
 | `tests/pages` | Local pages the shots open |
 | `tests/apps` | Bek apps the tests open |

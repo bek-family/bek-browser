@@ -25,6 +25,22 @@ addresses to open: `bek-browser example.com notes.html "rust books"` opens a
 tab for each — a site, a file, or words to search for. `--private` opens a
 private window.
 
+**Android:** bek-browser runs on Android 9 and newer as an app among the
+phone's others (`cargo xtask apk --install` puts it on a phone; see the
+README). It is the same browser in a phone's shape: one window, its tabs
+on the strip, the menu with what a phone does (a new tab, zoom, the
+settings). A finger taps, drags a page and double-taps a word; the
+phone's own keyboard types into the bar and into apps, with the keys for
+each field (a number's, a phone number's, a password's, which the keyboard
+does not learn). Back puts the keyboard away, then gives up what was
+typed in the bar, then goes back in the app and the tab; from a tab with
+nowhere to go back to it goes to the start page, and from there the
+browser goes behind your other apps. Web pages open in their tabs, in
+Android's WebView. Apps' songs play through the phone's player; "Add
+songs", "Add files" and "Save a copy" open the phone's own file picker.
+The phone's camera, calls and messages are not yet reached, as on the
+desktop, nor are videos played.
+
 Only one bek-browser runs at a time: starting it again (a link clicked in
 another program, `bek-browser address` in a terminal) opens the address in a
 new tab of the window you used last, and starting it with no address opens

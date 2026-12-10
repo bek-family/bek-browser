@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B8 (Android, brauzer ko'rinishida).** B7 (Windows) — keyin, egasi qachon desa.
+**Joriy sprint: B7 (Windows, keyin — egasi qachon desa).** B8 (Android) yopildi.
 
 ## B0 — Poydevor
 
@@ -555,6 +555,42 @@ old qism `crates/android` uni GameActivity'da ko'rsatadi, xuddi
 | B8-3 | Teginish: panelda bosish, sahifada bosish va sudrash (scroll, swipe), popup tashqarisiga bosilsa yopiladi; Back tugmasi: ilova → tab tarixi → fon |
 | B8-4 | Klaviatura: telefon klaviaturasi matn maydoni fokusda chiqadi, yozilgani (bashorat, kirill, `oʻ`) va o'chirilgani maydonga boradi, ✓ — Enter; sahifa klaviatura ustida qoladi |
 | B8-5 | Platforma: ma'lumot ilovaning ichki papkasida, tizim tili, clipboard, tizimdan uyg'otish |
-| B8-6 | Ilovalar: musiqa (MediaPlayer), fayl tanlash va saqlash (Android'ning oynasi), veb-manzillar tizim brauzerida |
+| B8-6 | Ilovalar: musiqa (MediaPlayer), fayl tanlash va saqlash (Android'ning oynasi); veb-sahifalar o'z tabida (WebView) |
 | B8-7 | Telefonda menyu: desktopga tegishli bandlar (yangi oyna, chop etish, ish stoli, dasturchi vositalari) yashiriladi |
 | B8-8 | Sinov: Poco'da do'kondagi har ilova o'rnatilib ishlatiladi; hujjatlar |
+
+**Holati (2026-12-10): yopildi.** Poco X3 NFC'da (MIUI 14, Android 12)
+sinaldi, `cargo xtask apk --install` bilan.
+
+- **Ekran va qo'l:** panel tizim panellari ostida, sahifa navigatsiya
+  paneli (yoki klaviatura) ustigacha, menyu sahifa ustida; zichlik 2,75.
+  Bosish, sudrash, ikki marta bosish; boshlang'ich sahifa va sozlamalar
+  ham endi sudrab aylantiriladi (yadroda, desktopda ham).
+- **Klaviatura:** Gboard'ning bashorati so'zni almashtiradi ("Non" →
+  "None "), ↵ ko'p qatorli maydonda yangi qator, bir qatorlida Enter;
+  telefon raqamiga raqamli, parolga o'rganmaydigan klaviatura; Back avval
+  klaviaturani yopadi.
+- **Do'kon:** 14 ilovaning hammasi telefonda o'rnatildi va ochildi:
+  Kalkulyator (7+8=15), Taqvim, Soat (sekundomer), Kontaktlar (kontakt
+  saqlandi), Fayllar ("Nusxasini saqlash" Downloads'ga bir xil baytda),
+  Musiqa (Android oynasidan 2 qo'shiq, MediaPlayer chaladi va pauza),
+  Eslatmalar, Rasmlar (2 surat, surib o'tish), Vazifalar — Python'dagisi
+  ham, C#'dagisi ham, Seyf (bosh parol, yozuv, slayder, nusxalangan parol
+  30 soniyadan keyin clipboard'dan o'chadi). Kamera, Telefon, Xabarlar
+  desktopdagidek bo'sh ishlaydi.
+- **Veb:** sahifa o'z tabida, WebView'da; sarlavha, manzil, yuklanish,
+  orqaga/oldinga panelga keladi; Back sahifa tarixida yuradi.
+- **Topilib tuzatilganlar:** shaffof maydonning fokus halqasi uni ichidan
+  bo'yardi (bek-render: soya endi faqat quti tashqarisida, bek-sdk
+  `206da8f`, desktopda ham); bo'sh turgan brauzer CPU'ning 22%ini olardi
+  (har uyg'onishda butun ekran qayta yig'ilardi) — endi ~0,3%; tarixsiz
+  tabda Back cheksiz aylanardi; menyu tashqarisiga bosilganda menyu
+  ekranda qolardi; fondagi ilova clipboard'ni o'qiy olmagani uchun parol
+  o'chmay qolardi.
+
+**Qilinmaganlar (keyingi qadam, egasi aytsa):** video (Rasmlardagi video
+darhol tugaydi), telefon kamerasi, maydonni uzoq bosganda menyu (joylash
+hozircha klaviaturaning clipboard tugmasi bilan), web sahifadan yuklab
+olish, aylantirishda inertsiya; menyu ochiq turganda web sahifa
+yashiriladi. APK debug kaliti bilan imzolangan; MIUI har o'rnatishda
+"USB orqali o'rnatish"ni so'raydi.
