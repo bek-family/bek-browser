@@ -131,6 +131,17 @@ impl Popup {
         Ok(self.view.show(item, on_desktop.is_some())?)
     }
 
+    /// The menu as a phone shows it (`phone`): what only a desktop does
+    /// left out.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: a class's change.
+    pub fn show_phone(&mut self, phone: bool) -> Result<(), Error> {
+        let root = self.view.find_in(page::dom::ROOT, ".popup")?;
+        Ok(self.view.document.toggle_class(root, "phone", phone)?)
+    }
+
     /// The list made to show `downloads`, the newest first.
     ///
     /// # Errors
@@ -351,6 +362,21 @@ mod tests {
             menu.item_at(&mut fonts, (100.0, height - 24.0)),
             Some(Item::Command(Command::Inspect))
         );
+    }
+
+    #[test]
+    fn a_phones_menu_leaves_out_what_only_a_desktop_does() {
+        let (mut menu, mut fonts) =
+            (Popup::new(Kind::Menu, Language::English).unwrap(), Fonts::new());
+        let desktop = menu.size(&mut fonts, false).1;
+        menu.show_phone(true).unwrap();
+        let (width, height) = menu.size(&mut fonts, false);
+        assert!(height < desktop / 2.0, "{height} of {desktop}");
+        let mut canvas = Canvas::new(width as u32, height as u32);
+        menu.draw(&mut canvas, &mut fonts, false, 1.0);
+        assert_eq!(menu.item_at(&mut fonts, (100.0, 24.0)), Some(Item::Command(Command::NewTab)));
+        let last = menu.item_at(&mut fonts, (100.0, height - 24.0));
+        assert_eq!(last, Some(Item::Command(Command::Settings)));
     }
 
     #[test]

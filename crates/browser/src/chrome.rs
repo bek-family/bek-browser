@@ -91,6 +91,8 @@ pub struct Frame {
     /// Whether it is a private window.
     pub private: bool,
     pub maximized: bool,
+    /// Whether it is a phone's, which has one window and no desktop.
+    pub phone: bool,
 }
 
 /// A tab's element, and the icon it shows.

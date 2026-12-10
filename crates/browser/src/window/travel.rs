@@ -33,7 +33,8 @@ impl Window {
 
     /// A phone's Back: a field of the bar given up, with its suggestions;
     /// an open popup closed; else the page in front sent back, where it can
-    /// go back. Not taken when it cannot.
+    /// go back, and on a phone to the start page where it cannot. Not taken
+    /// when it cannot.
     pub(super) fn back(&mut self) -> Outcome {
         if self.focus != Focus::Page {
             return self.key(Key::Escape, Modifiers::NONE);
@@ -43,10 +44,29 @@ impl Window {
         }
         let current = self.tabs.current();
         let takes_back = self.apps.get_mut(&current.id).is_some_and(AppTab::takes_back);
-        if !(current.history.back || !current.earlier.is_empty() || takes_back) {
-            return Outcome::default();
+        if current.history.back || !current.earlier.is_empty() || takes_back {
+            return Outcome::taken(self.go(Way::Back));
         }
-        Outcome::taken(self.go(Way::Back))
+        // A phone's start page is its home: a tab with nowhere else to go
+        // back to goes there, and only the start page itself leaves.
+        if self.frame.phone && current.address != address::START {
+            let id = current.id;
+            return Outcome::taken(self.home(id));
+        }
+        Outcome::default()
+    }
+
+    /// `tab` sent to the start page as to its home, not along its history:
+    /// Back there leaves, Forward comes back.
+    fn home(&mut self, id: TabId) -> Vec<Effect> {
+        if let Some(tab) = self.tabs.get_mut(id) {
+            let leaving = std::mem::replace(&mut tab.address, address::START.to_owned());
+            tab.later = vec![leaving];
+            tab.forget_what_the_page_said();
+        }
+        let mut effects = self.load_in(id, address::START);
+        effects.push(Effect::FocusPage(id));
+        effects
     }
 
     /// The tab in front sent back (or forward) to the address it showed

@@ -31,7 +31,10 @@ pub fn pressed(app: &AndroidApp, key: &KeyEvent<'_>) -> Option<Pressed> {
         return Some(Pressed::Key(named, modifiers));
     }
     let map = app.device_key_character_map(key.device_id()).ok()?;
-    match map.get(code, key.meta_state()).ok()? {
+    // With Control or Alt held a key types nothing; its own character
+    // names the shortcut.
+    let meta = if modifiers.control || modifiers.alt { MetaState(0) } else { key.meta_state() };
+    match map.get(code, meta).ok()? {
         KeyMapChar::Unicode(character) if modifiers.control || modifiers.alt => {
             Some(Pressed::Key(Key::Character(character.to_ascii_lowercase()), modifiers))
         }

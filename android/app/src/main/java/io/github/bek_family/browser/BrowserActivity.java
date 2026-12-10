@@ -1,13 +1,11 @@
 package io.github.bek_family.browser;
 
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -34,6 +32,9 @@ public final class BrowserActivity extends GameActivity {
     private static final long SECRET_KEPT_MS = 30_000;
     /** ClipDescription.EXTRA_IS_SENSITIVE, named in API 33. */
     private static final String SENSITIVE = "android.content.extra.IS_SENSITIVE";
+    /** The browser's ground in each theme (crates/android's screen.rs). */
+    private static final int LIGHT_GROUND = 0xFFF2F3F7;
+    private static final int DARK_GROUND = 0xFF0E0E12;
     /** Dark icons on the system's bars: "light bars". */
     private static final int LIGHT_BARS =
         WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -41,15 +42,24 @@ public final class BrowserActivity extends GameActivity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private ClipboardManager clipboard;
+    /**
+     * The clipboard's changes since a secret was put on it: the first is
+     * the secret's own. Counted, not read: an app behind another may not
+     * read the clipboard, and a secret must leave it all the same.
+     */
+    private int changes;
     /** The song apps play, one at a time for all of them. */
     private final Sound sound = new Sound();
     /** The system's pickers open, and what became of those closed. */
     private final Pickers pickers = new Pickers(this);
+    /** The web's pages, a WebView a tab. */
+    private final WebPanes webs = new WebPanes(this);
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         clipboard = getSystemService(ClipboardManager.class);
+        clipboard.addPrimaryClipChangedListener(() -> changes++);
         edgeToEdge(getWindow());
     }
 
@@ -132,7 +142,9 @@ public final class BrowserActivity extends GameActivity {
     /**
      * Text put on the clipboard. A secret is marked sensitive (the system
      * then hides it in its preview) and taken off again after half a
-     * minute, unless something else was copied since.
+     * minute, unless something else was copied since as far as the system
+     * tells: it does not tell an app behind another, so a secret then goes
+     * off whatever was copied since.
      */
     public void copy(String text, boolean secret) {
         main.post(() -> {
@@ -141,15 +153,18 @@ public final class BrowserActivity extends GameActivity {
                 PersistableBundle extras = new PersistableBundle();
                 extras.putBoolean(SENSITIVE, true);
                 clip.getDescription().setExtras(extras);
-                main.postDelayed(() -> forget(text), SECRET_KEPT_MS);
             }
+            changes = 0;
             clipboard.setPrimaryClip(clip);
+            if (secret) {
+                main.postDelayed(this::forget, SECRET_KEPT_MS);
+            }
         });
     }
 
-    private void forget(String secret) {
-        CharSequence kept = clipText();
-        if (kept != null && secret.contentEquals(kept)) {
+    /** The secret taken off the clipboard, if it is still the last thing put on it. */
+    private void forget() {
+        if (changes <= 1) {
             clipboard.clearPrimaryClip();
         }
     }
@@ -168,21 +183,15 @@ public final class BrowserActivity extends GameActivity {
         return clip.getItemAt(0).coerceToText(this);
     }
 
-    /** An address opened by the app the system opens it with: a web browser. */
-    public void view(String uri) {
-        main.post(() -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
-            } catch (ActivityNotFoundException nothing) {
-                // No app opens it: the address stays in the bar.
-            }
-        });
-    }
-
-    /** Dark icons on the system's bars over a light page, light ones over a dark. */
+    /**
+     * Dark icons on the system's bars over a light page, light ones over a
+     * dark; the navigation bar in the page's ground, as some phones (MIUI's
+     * three buttons) paint it themselves however clear it is asked to be.
+     */
     public void barIcons(boolean dark) {
         main.post(() -> {
             Window window = getWindow();
+            window.setNavigationBarColor(dark ? LIGHT_GROUND : DARK_GROUND);
             if (Build.VERSION.SDK_INT >= 30) {
                 WindowInsetsController bars = window.getInsetsController();
                 if (bars != null) {
@@ -229,6 +238,48 @@ public final class BrowserActivity extends GameActivity {
      */
     public String[] picked(int id) {
         return pickers.take(id);
+    }
+
+    /** A page made for tab `tab`, loading `uri`. */
+    public void webOpen(long tab, String uri) {
+        main.post(() -> webs.open(tab, uri));
+    }
+
+    public void webLoad(long tab, String uri) {
+        main.post(() -> webs.load(tab, uri));
+    }
+
+    /** Tab `tab`'s page sent back, forward, loaded again or stopped (WebPanes' ways). */
+    public void webGo(long tab, int way) {
+        main.post(() -> webs.go(tab, way));
+    }
+
+    public void webZoom(long tab, int percent) {
+        main.post(() -> webs.zoom(tab, percent));
+    }
+
+    public void webClose(long tab) {
+        main.post(() -> webs.close(tab));
+    }
+
+    /** The pages placed where the page is, in the screen's pixels. */
+    public void webPlace(int x, int y, int width, int height) {
+        main.post(() -> webs.place(x, y, width, height));
+    }
+
+    /** Tab `tab`'s page shown, the others hidden; none for -1. */
+    public void webShow(long tab) {
+        main.post(() -> webs.show(tab));
+    }
+
+    /** What tab `tab`'s page said of itself since last asked (WebPanes' news). */
+    public String[] webNews(long tab) {
+        return webs.news(tab);
+    }
+
+    /** The keyboard's focus taken back from a web page, for the browser's own fields. */
+    public void takeFocus() {
+        main.post(() -> mSurfaceView.requestFocus());
     }
 
     /**

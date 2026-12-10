@@ -4,7 +4,8 @@
 //! and the phone's own keyboard do, and carries out what the core says —
 //! through the activity's Java side (`android/` in the repository) where
 //! only Java can: the clipboard, the system's language and theme, its
-//! media player and its file pickers.
+//! media player, its file pickers and its WebView, which shows the web's
+//! pages.
 //!
 //! On the desktop it builds to nothing but what its tests try.
 
@@ -15,6 +16,7 @@ mod layout;
 mod picks;
 mod touch;
 mod typing;
+mod web;
 
 #[cfg(target_os = "android")]
 mod java;

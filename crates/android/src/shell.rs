@@ -26,6 +26,7 @@ use crate::media::Media;
 use crate::picks::Kind;
 use crate::screen::Screen;
 use crate::touch::{Finger, Motion, Scene};
+use crate::web::Webs;
 
 /// How long the screen's foot is measured again after the keyboard came
 /// or went: it slides, and the system says where it ends.
@@ -38,7 +39,11 @@ const PICKING_STEP: Duration = Duration::from_millis(200);
 /// What the activity said, kept until its callback has returned.
 #[derive(Clone, Copy, Debug)]
 enum Happened {
+    /// Woken from another thread: an app's component came, an app's
+    /// fetch has its answer, the store changed.
     Woken,
+    /// The time the loop slept for is up.
+    TimedOut,
     Window(bool),
     Resized,
     Changed,
@@ -50,7 +55,8 @@ enum Happened {
 impl Happened {
     fn of(event: &PollEvent<'_>) -> Option<Self> {
         Some(match event {
-            PollEvent::Wake | PollEvent::Timeout => Happened::Woken,
+            PollEvent::Wake => Happened::Woken,
+            PollEvent::Timeout => Happened::TimedOut,
             PollEvent::Main(MainEvent::InputAvailable) => Happened::Input,
             PollEvent::Main(MainEvent::InitWindow { .. }) => Happened::Window(true),
             PollEvent::Main(MainEvent::TerminateWindow { .. }) => Happened::Window(false),
@@ -96,6 +102,8 @@ pub struct Shell {
     shown: Option<TabId>,
     stale: Stale,
     insets: Insets,
+    /// Whether the phone's keyboard is up, as the system says.
+    keyboard_up: bool,
     scale: f32,
     dark: bool,
     /// When the keyboard last came or went.
@@ -107,6 +115,8 @@ pub struct Shell {
     /// The system's pickers open: for which tab, the app's number, what
     /// for.
     picking: Vec<(TabId, u32, Kind)>,
+    /// The web's pages, a WebView a tab.
+    webs: Webs,
     life: Life,
     /// Events effects gave, sent after the one that gave them.
     queue: VecDeque<Event>,
@@ -115,9 +125,6 @@ pub struct Shell {
 /// Where the browser is in its life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Life {
-    /// The core's first effects being carried out: the tabs a session
-    /// restores open no other app.
-    Starting,
     Running,
     /// The activity destroyed: the loop ends.
     Done,
@@ -152,6 +159,7 @@ impl Shell {
             browser::apps::speak(&locale);
         }
         let mut core = Window::new(&[], false).map_err(|error| log::error!("{error}")).ok()?;
+        core.set_phone();
         let waker = app.create_waker();
         core.set_waker(Arc::new(move || waker.wake()));
         let scale = java.density().unwrap_or(1.0);
@@ -167,25 +175,30 @@ impl Shell {
             shown: None,
             stale: Stale::ALL,
             insets: Insets::default(),
+            keyboard_up: false,
             scale,
             dark: false,
             settling: None,
             tapped: false,
             media: Media::default(),
             picking: Vec::new(),
-            life: Life::Starting,
+            webs: Webs::default(),
+            life: Life::Running,
             queue: VecDeque::new(),
         })
     }
 
-    /// The window with no buttons of its own, its tabs opened.
+    /// The window with no buttons of its own, its tabs opened; the start
+    /// page left without the keyboard, which would cover half of it.
     fn start(&mut self) {
         self.send(Event::WindowButtons(WindowButtons::parse("")));
         let effects = self.core.start();
         for effect in effects {
             self.carry_out(effect);
         }
-        self.life = Life::Running;
+        if self.core.editing().is_some() {
+            self.send(Event::Blurred);
+        }
         self.restyle();
         self.java.bar_icons(!self.dark);
     }
@@ -212,12 +225,14 @@ impl Shell {
         }
     }
 
-    /// How long the loop may sleep: until the core's next frame, or the
-    /// keyboard's next step while it slides.
+    /// How long the loop may sleep: until the core's next frame, the song's
+    /// or the web page's next news, the keyboard's next step while it
+    /// slides, a picker's next look.
     fn timeout(&self) -> Option<Duration> {
         let now = Instant::now();
         let sliding = self.settling.is_some_and(|since| now.duration_since(since) < SETTLING);
-        let wakes = [self.core.next_wake(), self.media.next()];
+        let front = self.core.tabs().current().id;
+        let wakes = [self.core.next_wake(), self.media.next(), self.webs.next(front)];
         let wake = wakes.into_iter().flatten().map(|at| at.saturating_duration_since(now));
         let steps =
             [sliding.then_some(SETTLE_STEP), (!self.picking.is_empty()).then_some(PICKING_STEP)];
@@ -227,12 +242,20 @@ impl Shell {
     fn happen(&mut self, happened: Happened) {
         match happened {
             Happened::Woken => {
+                self.poll();
+                self.send(Event::Tick);
+            }
+            Happened::TimedOut => {
                 if let Some(since) = self.settling {
                     self.measure();
                     self.settling = (since.elapsed() < SETTLING).then_some(since);
                 }
                 self.poll();
-                self.send(Event::Tick);
+                // The core is ticked when it asked to be: a tick redraws the
+                // bar, which a song's or a web page's news need not.
+                if self.core.next_wake().is_some_and(|wake| wake <= Instant::now()) {
+                    self.send(Event::Tick);
+                }
             }
             Happened::Window(true) => {
                 if let Some(window) = self.app.native_window() {
@@ -256,12 +279,19 @@ impl Shell {
         }
     }
 
-    /// What plays told to the apps when it is time, and the pickers that
-    /// closed answered.
+    /// What plays told to the apps when it is time, what the web page in
+    /// front said, and the pickers that closed answered.
     fn poll(&mut self) {
+        // Each time asked for first, now read after it: a time asked for as
+        // "now" is due.
         if self.media.next().is_some_and(|next| next <= Instant::now()) {
             let view = self.media.hear(&self.java);
             self.send(Event::Audio(view));
+        }
+        let front = self.core.tabs().current().id;
+        if self.webs.next(front).is_some_and(|next| next <= Instant::now()) {
+            let said = self.webs.news(&self.java, front);
+            self.send_all(said);
         }
         let mut closed = Vec::new();
         self.picking.retain(|(tab, id, kind)| match self.java.picked(*id) {
@@ -277,8 +307,9 @@ impl Shell {
 
     /// What the system covers read again.
     fn measure(&mut self) {
-        if let Some(insets) = self.java.insets() {
+        if let Some((insets, keyboard_up)) = self.java.insets() {
             self.insets = insets;
+            self.keyboard_up = keyboard_up;
         }
     }
 
@@ -355,6 +386,12 @@ impl Shell {
         };
         let events = self.finger.touch(action, at, Instant::now(), &scene);
         self.tapped |= action == Motion::Up;
+        if events.contains(&Event::PopupClosed) {
+            // The core is told the popup closed, as a desktop's closes
+            // itself: it is the platform's to take away.
+            self.screen.close_popup();
+            self.stale = Stale::ALL;
+        }
         self.send_all(events);
     }
 
@@ -374,11 +411,7 @@ impl Shell {
             return InputStatus::Unhandled;
         };
         match (pressed, key.action()) {
-            (Pressed::Back, KeyAction::Up) => {
-                if !self.send(Event::Back) {
-                    self.java.to_back();
-                }
-            }
+            (Pressed::Back, KeyAction::Up) => self.back(),
             (Pressed::Key(key, modifiers), KeyAction::Down) => self.key_down(key, modifiers),
             (Pressed::Character(character), KeyAction::Down) => {
                 self.type_text(character.to_string());
@@ -386,6 +419,19 @@ impl Shell {
             _ => {}
         }
         InputStatus::Handled
+    }
+
+    /// Back: the phone's keyboard put away while it is up, the field
+    /// keeping its caret; else the browser's Back, and when there is
+    /// nowhere to go back to, the browser behind the other apps.
+    fn back(&mut self) {
+        self.measure();
+        if self.keyboard_up {
+            self.app.hide_soft_input(false);
+            self.settling = Some(Instant::now());
+        } else if !self.send(Event::Back) {
+            self.java.to_back();
+        }
     }
 
     /// A key: the browser's shortcut, if it is one; else the field's
@@ -433,8 +479,20 @@ impl Shell {
         }
         self.follow_popup();
         self.follow_page();
+        self.follow_web();
         self.follow_keyboard();
         self.screen.show(self.dark);
+    }
+
+    /// The web page in front shown over the page's place, unless a popup
+    /// is open there, which it would cover.
+    fn follow_web(&mut self) {
+        let Some(layout) = self.screen.layout else {
+            return;
+        };
+        let front = self.core.tabs().current().id;
+        let covered = self.screen.popup.is_some();
+        self.webs.follow(&self.java, front, layout.page(), covered);
     }
 
     fn follow_popup(&mut self) {
@@ -469,7 +527,11 @@ impl Shell {
     /// after a tap that left it in the same field, made to forget what it
     /// held, the caret having moved.
     fn follow_keyboard(&mut self) {
-        let field = if self.core.editing().is_some() {
+        let menu = self.screen.popup.as_ref().is_some_and(|popup| popup.grabs);
+        let field = if menu {
+            // A menu open takes the keyboard, as on the desktop.
+            None
+        } else if self.core.editing().is_some() {
             Some(Field::Address)
         } else if self.core.finding().is_some() {
             Some(Field::Find)
@@ -479,6 +541,10 @@ impl Shell {
             native.then(|| self.core.app_field(tab)).flatten().map(|kind| Field::App(tab, kind))
         };
         let tapped = std::mem::take(&mut self.tapped);
+        if field.is_some() && field != self.keyboard.field() {
+            // A web page may hold the keyboard's focus: the field takes it.
+            self.java.take_focus();
+        }
         if self.keyboard.follow(field) {
             self.settling = Some(Instant::now());
         } else if tapped {

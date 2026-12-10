@@ -181,6 +181,18 @@ fn a_phones_back_gives_up_the_field_then_goes_back_and_is_not_taken_at_the_start
 }
 
 #[test]
+fn a_phones_back_with_nowhere_to_go_goes_to_the_start_page_and_leaves_from_it() {
+    let mut window = window(Some("a.com"));
+    window.set_phone();
+    let home = window.handle(Event::Back);
+    assert!(home.handled);
+    assert_eq!(window.tabs().current().address, address::START);
+    assert!(!window.handle(Event::Back).handled, "the start page leaves");
+    shortcut(&mut window, Key::Right, Modifiers::ALT);
+    assert_eq!(window.tabs().current().address, "https://a.com", "Forward comes back");
+}
+
+#[test]
 fn a_click_on_a_tab_shows_it_and_its_cross_closes_it() {
     let mut window = window(Some("a.com"));
     shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);

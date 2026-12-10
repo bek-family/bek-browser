@@ -101,6 +101,28 @@ fn over(target: &mut [u8], source: &[u8]) {
     }
 }
 
+/// A print of `bytes`, which other bytes are all but sure not to share:
+/// what tells a canvas drawn again the same from one drawn otherwise, at
+/// far less than the cost of showing it.
+#[must_use]
+pub fn print(bytes: &[u8]) -> u64 {
+    // FNV-1a's prime, over eight bytes at a time.
+    const PRIME: u64 = 0x0000_0100_0000_01B3;
+    let (words, rest) = bytes.as_chunks::<8>();
+    let mut print = 0xCBF2_9CE4_8422_2325_u64;
+    for word in words.iter().chain(std::iter::once(&pad(rest))) {
+        print = (print ^ u64::from_le_bytes(*word)).wrapping_mul(PRIME).rotate_left(29);
+    }
+    print
+}
+
+/// The last bytes, fewer than eight, padded to eight.
+fn pad(rest: &[u8]) -> [u8; 8] {
+    let mut word = [0; 8];
+    word[..rest.len()].copy_from_slice(rest);
+    word
+}
+
 /// The colour of `canvas`'s pixel at `at`, as it shows over `ground`.
 #[must_use]
 pub fn shown_at(canvas: &Canvas, at: (u32, u32), ground: Color) -> Color {
@@ -144,6 +166,18 @@ mod tests {
         frame.lay(&canvas, (0.0, 0.0));
         assert_eq!(pixel(&frame, 0, 0), [127, 127, 127, 255]);
         assert_eq!(shown_at(&canvas, (0, 0), Color::WHITE), Color::rgb(0x7F_7F_7F));
+    }
+
+    #[test]
+    fn a_print_tells_bytes_apart_and_the_same_bytes_alike() {
+        let bytes: Vec<u8> = (0..4099_u32).map(|n| (n * 7 % 256) as u8).collect();
+        let mut other = bytes.clone();
+        other[4097] ^= 1;
+        assert_eq!(print(&bytes), print(&bytes.clone()));
+        assert_ne!(print(&bytes), print(&other), "a bit in the last few bytes");
+        other[4097] ^= 1;
+        other[8] ^= 0x80;
+        assert_ne!(print(&bytes), print(&other));
     }
 
     #[test]

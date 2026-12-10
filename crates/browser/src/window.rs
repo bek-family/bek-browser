@@ -309,6 +309,13 @@ impl Window {
         }
     }
 
+    /// The window made a phone's: one window, no desktop; its menu
+    /// leaves out what only a desktop does.
+    pub fn set_phone(&mut self) {
+        self.frame.phone = true;
+        self.refresh();
+    }
+
     /// The settings every window shares, as they are now: what the
     /// platform's window looks and blocks by.
     #[must_use]

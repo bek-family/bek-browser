@@ -1,8 +1,7 @@
 //! What the browser asks of Android that only Java reaches, through the
 //! activity's own methods (`BrowserActivity.java`): the system's language,
-//! theme, density and insets; the clipboard; another app for an address;
-//! the system bars' icons; leaving for the background; the song the apps
-//! play; the system's file pickers.
+//! theme, density and insets; the clipboard; the system bars' icons; leaving for the background; the song the apps
+//! play; the system's file pickers; the web's pages, a WebView a tab.
 //!
 //! Each call runs in a local frame of its own, so the references it makes
 //! are freed when it returns: this thread never goes back to Java to have
@@ -67,9 +66,9 @@ impl Java {
         self.call(|env, activity| env.call_method(activity, "density", "()F", &[])?.f())
     }
 
-    /// What the system covers, the keyboard at the foot while it is up;
-    /// `None` before the window is attached.
-    pub fn insets(&self) -> Option<Insets> {
+    /// What the system covers, the keyboard at the foot while it is up,
+    /// and whether it is; `None` before the window is attached.
+    pub fn insets(&self) -> Option<(Insets, bool)> {
         let sides = self
             .call(|env, activity| {
                 let array = env.call_method(activity, "insets", "()[I", &[])?.l()?;
@@ -82,7 +81,7 @@ impl Java {
             })
             .flatten()?;
         let [left, top, right, bars, keyboard] = sides.map(|side| side as f32);
-        Some(Insets { left, top, right, bottom: bars.max(keyboard) })
+        Some((Insets { left, top, right, bottom: bars.max(keyboard) }, keyboard > 0.0))
     }
 
     /// Text put on the clipboard; a secret marked so, and taken off again
@@ -102,11 +101,6 @@ impl Java {
             text(env, pasted)
         })
         .flatten()
-    }
-
-    /// `uri` opened by the app the system opens it with.
-    pub fn view(&self, uri: &str) {
-        self.with_text("view", uri);
     }
 
     /// Dark icons on the system's bars, or light ones.
@@ -179,18 +173,76 @@ impl Java {
             let arguments = [JValue::Int(id as i32)];
             let array =
                 env.call_method(activity, "picked", "(I)[Ljava/lang/String;", &arguments)?.l()?;
-            if array.is_null() {
-                return Ok(None);
-            }
-            let array = JObjectArray::from(array);
-            let mut picked = Vec::new();
-            for place in 0..env.get_array_length(&array)? {
-                let element = env.get_object_array_element(&array, place)?;
-                picked.push(text(env, element)?.unwrap_or_default());
-            }
-            Ok(Some(picked))
+            strings(env, array)
         })
         .flatten()
+    }
+
+    /// A page made for tab `tab`, loading `uri`.
+    pub fn web_open(&self, tab: u64, uri: &str) {
+        self.with_tab_and_text("webOpen", tab, uri);
+    }
+
+    pub fn web_load(&self, tab: u64, uri: &str) {
+        self.with_tab_and_text("webLoad", tab, uri);
+    }
+
+    /// Tab `tab`'s page sent `way` (`WebPanes.java`'s: back, forward,
+    /// reload, stop).
+    pub fn web_go(&self, tab: u64, way: i32) {
+        self.with_tab_and_int("webGo", tab, way);
+    }
+
+    pub fn web_zoom(&self, tab: u64, percent: i32) {
+        self.with_tab_and_int("webZoom", tab, percent);
+    }
+
+    pub fn web_close(&self, tab: u64) {
+        let arguments = [JValue::Long(tab as i64)];
+        self.call(|env, activity| env.call_method(activity, "webClose", "(J)V", &arguments)?.v());
+    }
+
+    /// The pages placed at `rect`, in the screen's pixels.
+    pub fn web_place(&self, rect: render::Rect) {
+        let sides = [rect.x, rect.y, rect.width, rect.height];
+        let sides = sides.map(|side| JValue::Int(side.round() as i32));
+        self.call(|env, activity| env.call_method(activity, "webPlace", "(IIII)V", &sides)?.v());
+    }
+
+    /// Tab `tab`'s page shown, the others hidden; none for `None`.
+    pub fn web_show(&self, tab: Option<u64>) {
+        let arguments = [JValue::Long(tab.map_or(-1, |tab| tab as i64))];
+        self.call(|env, activity| env.call_method(activity, "webShow", "(J)V", &arguments)?.v());
+    }
+
+    /// What tab `tab`'s page said of itself since last asked
+    /// (`WebPanes.java`'s `news`), if anything.
+    pub fn web_news(&self, tab: u64) -> Option<Vec<String>> {
+        self.call(|env, activity| {
+            let arguments = [JValue::Long(tab as i64)];
+            let signature = "(J)[Ljava/lang/String;";
+            let array = env.call_method(activity, "webNews", signature, &arguments)?.l()?;
+            strings(env, array)
+        })
+        .flatten()
+    }
+
+    /// The keyboard's focus taken back from a web page.
+    pub fn take_focus(&self) {
+        self.call(|env, activity| env.call_method(activity, "takeFocus", "()V", &[])?.v());
+    }
+
+    fn with_tab_and_text(&self, name: &str, tab: u64, text: &str) {
+        self.call(|env, activity| {
+            let text = env.new_string(text)?;
+            let arguments = [JValue::Long(tab as i64), JValue::Object(&text)];
+            env.call_method(activity, name, "(JLjava/lang/String;)V", &arguments)?.v()
+        });
+    }
+
+    fn with_tab_and_int(&self, name: &str, tab: u64, value: i32) {
+        let arguments = [JValue::Long(tab as i64), JValue::Int(value)];
+        self.call(|env, activity| env.call_method(activity, name, "(JI)V", &arguments)?.v());
     }
 
     /// The activity's method `name` called with `argument`.
@@ -201,6 +253,20 @@ impl Java {
                 .v()
         });
     }
+}
+
+/// A Java array of strings' texts, a null string empty; `None` for null.
+fn strings(env: &mut JNIEnv<'_>, array: JObject<'_>) -> jni::errors::Result<Option<Vec<String>>> {
+    if array.is_null() {
+        return Ok(None);
+    }
+    let array = JObjectArray::from(array);
+    let mut texts = Vec::new();
+    for place in 0..env.get_array_length(&array)? {
+        let element = env.get_object_array_element(&array, place)?;
+        texts.push(text(env, element)?.unwrap_or_default());
+    }
+    Ok(Some(texts))
 }
 
 /// A Java string's text; `None` for null.

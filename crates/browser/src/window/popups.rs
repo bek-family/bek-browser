@@ -87,6 +87,7 @@ impl Window {
                     .show_zoom(self.tabs.current().zoom)
                     .and_then(|()| popup.show_update(version))
                     .and_then(|()| popup.show_desktop(on_desktop))
+                    .and_then(|()| popup.show_phone(self.frame.phone))
             }
             Kind::Downloads => popup.show_downloads(self.downloads.all()),
             Kind::Suggestions => popup.show_suggestions(&self.suggestions, self.selected),

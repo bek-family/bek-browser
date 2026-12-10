@@ -2,5 +2,5 @@
 too-many-lines-threshold = 40
 too-many-arguments-threshold = 6
 # WebKit names itself in one word, as GTK and WebKitGTK do.
-# GameActivity and NativeActivity are Android's activities, named so.
-doc-valid-idents = ["WebKit", "WebKitGTK", "GameActivity", "NativeActivity", ".."]
+# GameActivity, NativeActivity and WebView are Android's, named so.
+doc-valid-idents = ["WebKit", "WebKitGTK", "GameActivity", "NativeActivity", "WebView", ".."]

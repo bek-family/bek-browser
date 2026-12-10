@@ -1,9 +1,9 @@
-//! What the core tells the phone to do, done: a tab's page made, shown and
-//! closed; the clipboard; a popup opened and closed; the apps' song and
-//! pickers; another app for the web's addresses, which the browser shows
-//! no page of its own for yet. What only a desktop does (another window,
-//! printing, the developer tools, being the default browser) is left
-//! undone, and a video ends at once: the phone plays none yet.
+//! What the core tells the phone to do, done: a tab's page made, shown,
+//! sent and closed, an app's or the web's; the clipboard; a popup opened
+//! and closed; the apps' song and pickers. What only a desktop does
+//! (another window, printing, the developer tools, being the default
+//! browser, finding in a page) is left undone, and a video ends at once:
+//! the phone plays none yet.
 
 use browser::Effect;
 use browser::Event;
@@ -11,7 +11,7 @@ use browser::apps::{PickAsk, Picked, cache_folder};
 use browser::tabs::TabId;
 use browser::window_buttons::WindowButton;
 
-use super::{Life, Shell, Stale};
+use super::{Shell, Stale};
 use crate::picks::Kind;
 use crate::screen::Popup;
 
@@ -24,12 +24,16 @@ impl Shell {
             }
             Effect::Open { tab, uri } => {
                 self.native.remove(&tab);
-                self.visit(&uri);
+                self.webs.open(&self.java, tab, &uri);
+                self.stale.page = true;
             }
-            Effect::Load { uri, .. } => self.visit(&uri),
+            Effect::Load { tab, uri } => self.webs.load(&self.java, tab, &uri),
+            Effect::Go { tab, way } => self.webs.go(&self.java, tab, way),
+            Effect::Zoom { tab, percent } => self.webs.zoom(&self.java, tab, percent),
             Effect::Show(_) => self.stale.page = true,
             Effect::Close(tab) => {
                 self.native.remove(&tab);
+                self.webs.close(&self.java, tab);
                 self.stale.page = true;
             }
             Effect::FocusBar => {
@@ -102,13 +106,5 @@ impl Shell {
             }
         };
         self.picking.push((tab, id, kind));
-    }
-
-    /// A web page's address, opened by the phone's own browser: this one
-    /// draws no web pages yet. Not for the tabs a session restores.
-    fn visit(&mut self, uri: &str) {
-        if self.life == Life::Running {
-            self.java.view(uri);
-        }
     }
 }

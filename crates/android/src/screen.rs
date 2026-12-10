@@ -43,6 +43,9 @@ pub struct Screen {
     page: Option<Canvas>,
     pub popup: Option<Popup>,
     frame: Option<Frame>,
+    /// What the bar's and the page's canvases held when last drawn: a part
+    /// drawn the same as before is not shown again.
+    prints: [u64; 2],
     /// Whether something was drawn since the frame was last shown.
     changed: bool,
 }
@@ -99,7 +102,7 @@ impl Screen {
         };
         let canvas = sized(&mut self.bar, layout.bar());
         core.draw(canvas, dark, layout.scale);
-        self.changed = true;
+        self.changed |= drew_anew(&mut self.prints[0], canvas);
     }
 
     /// The page in front drawn again: `tab`'s, which the browser draws,
@@ -113,7 +116,7 @@ impl Screen {
             Some(tab) => core.draw_app(tab, canvas, dark, layout.scale),
             None => canvas.clear(ground(dark)),
         }
-        self.changed = true;
+        self.changed |= drew_anew(&mut self.prints[1], canvas);
     }
 
     /// The open popup drawn again.
@@ -207,6 +210,14 @@ fn copy(window: &NativeWindow, frame: &Frame) -> bool {
         line.write_copy_of_slice(row);
     }
     true
+}
+
+/// Whether `canvas` holds other pixels than it did when `print` was
+/// taken of it; the print taken anew.
+fn drew_anew(print: &mut u64, canvas: &Canvas) -> bool {
+    let size = (u64::from(canvas.width()) << 32) | u64::from(canvas.height());
+    let taken = frame::print(canvas.rgba()) ^ size;
+    std::mem::replace(print, taken) != taken
 }
 
 /// The canvas kept, made again when it is not `rect`'s size.
