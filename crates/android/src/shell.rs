@@ -1,9 +1,11 @@
 //! The browser's loop on Android: the activity's events — its window, a
 //! finger, the keyboard, the system's changes — handed to the core; the
 //! core's effects carried out (`effects.rs`); and the screen and the
-//! keyboard made to follow the core.
+//! keyboard made to follow the core — or the app shown alone, opened from
+//! its icon on the home screen (`own.rs`).
 
 mod effects;
+mod own;
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -28,6 +30,8 @@ use crate::picks::Kind;
 use crate::screen::Screen;
 use crate::touch::{Finger, LongPress, Motion, Scene};
 use crate::web::Webs;
+
+use self::own::{OWN, Own};
 
 /// How long the screen's foot is measured again after the keyboard came
 /// or went: it slides, and the system says where it ends.
@@ -55,6 +59,8 @@ enum Happened {
     Changed,
     Input,
     Focus(bool),
+    /// The activity in front again: started anew, maybe for an app alone.
+    Resumed,
     Destroyed,
 }
 
@@ -75,6 +81,7 @@ impl Happened {
             PollEvent::Main(MainEvent::ConfigChanged { .. }) => Happened::Changed,
             PollEvent::Main(MainEvent::GainedFocus) => Happened::Focus(true),
             PollEvent::Main(MainEvent::LostFocus) => Happened::Focus(false),
+            PollEvent::Main(MainEvent::Resume { .. }) => Happened::Resumed,
             PollEvent::Main(MainEvent::Destroy) => Happened::Destroyed,
             _ => return None,
         })
@@ -127,6 +134,8 @@ pub struct Shell {
     menu: Option<MenuFor>,
     /// The print of the popup shown over a web page, while one is.
     layer: Option<u64>,
+    /// The app shown alone in place of the browser, opened from its icon.
+    own: Option<Own>,
     life: Life,
     /// Events effects gave, sent after the one that gave them.
     queue: VecDeque<Event>,
@@ -202,6 +211,7 @@ impl Shell {
             webs: Webs::default(),
             menu: None,
             layer: None,
+            own: None,
             life: Life::Running,
             queue: VecDeque::new(),
         })
@@ -220,22 +230,33 @@ impl Shell {
         }
         self.restyle();
         self.java.bar_icons(!self.dark);
+        self.launched();
     }
 
     /// `event` handed to the core, its effects carried out, and the events
     /// they gave after it: whether the core took it.
     fn send(&mut self, event: Event) -> bool {
-        let outcome = self.core.handle(event);
-        for effect in outcome.effects {
-            self.carry_out(effect);
-        }
+        let handled = match self.own_event(event) {
+            Some(event) => {
+                let outcome = self.core.handle(event);
+                for effect in outcome.effects {
+                    self.carry_out(effect);
+                }
+                outcome.handled
+            }
+            // The app alone's.
+            None => true,
+        };
         while let Some(event) = self.queue.pop_front() {
+            let Some(event) = self.own_event(event) else {
+                continue;
+            };
             let effects = self.core.handle(event).effects;
             for effect in effects {
                 self.carry_out(effect);
             }
         }
-        outcome.handled
+        handled
     }
 
     fn send_all(&mut self, events: Vec<Event>) {
@@ -251,7 +272,8 @@ impl Shell {
         let now = Instant::now();
         let sliding = self.settling.is_some_and(|since| now.duration_since(since) < SETTLING);
         let front = self.core.tabs().current().id;
-        let wakes = [self.core.next_wake(), self.media.next(), self.webs.next(front)];
+        let own = self.own.as_ref().and_then(|own| own.window.next_wake());
+        let wakes = [self.core.next_wake(), self.media.next(), self.webs.next(front), own];
         let wake = wakes.into_iter().flatten().map(|at| at.saturating_duration_since(now));
         let steps = [
             sliding.then_some(SETTLE_STEP),
@@ -266,20 +288,10 @@ impl Shell {
         match happened {
             Happened::Woken => {
                 self.poll();
+                self.own_tick();
                 self.send(Event::Tick);
             }
-            Happened::TimedOut => {
-                if let Some(since) = self.settling {
-                    self.measure();
-                    self.settling = (since.elapsed() < SETTLING).then_some(since);
-                }
-                self.poll();
-                // The core is ticked when it asked to be: a tick redraws the
-                // bar, which a song's or a web page's news need not.
-                if self.core.next_wake().is_some_and(|wake| wake <= Instant::now()) {
-                    self.send(Event::Tick);
-                }
-            }
+            Happened::TimedOut => self.timed_out(),
             Happened::Window(true) => {
                 if let Some(window) = self.app.native_window() {
                     self.screen.attach(window);
@@ -298,7 +310,27 @@ impl Shell {
                 let blurred = if focused { Vec::new() } else { self.finger.blur() };
                 self.send_all(blurred);
             }
+            Happened::Resumed => self.launched(),
             Happened::Destroyed => self.life = Life::Done,
+        }
+    }
+
+    /// The time the loop slept for is up: the keyboard's foot measured
+    /// while it slides, what is due asked about, and the core and the app
+    /// alone ticked when they asked to be — a tick redraws the bar, which a
+    /// song's or a web page's news need not.
+    fn timed_out(&mut self) {
+        if let Some(since) = self.settling {
+            self.measure();
+            self.settling = (since.elapsed() < SETTLING).then_some(since);
+        }
+        self.poll();
+        if self.core.next_wake().is_some_and(|wake| wake <= Instant::now()) {
+            self.send(Event::Tick);
+        }
+        let own = self.own.as_ref().and_then(|own| own.window.next_wake());
+        if own.is_some_and(|wake| wake <= Instant::now()) {
+            self.own_tick();
         }
     }
 
@@ -394,6 +426,9 @@ impl Shell {
     /// text field is.
     fn offered(&mut self, press: LongPress) -> Option<(MenuFor, Vec<Ability>)> {
         match (press.part, press.tab) {
+            (Part::Page, Some(OWN)) => {
+                Some((MenuFor::App(OWN), self.own.as_mut()?.window.abilities()?))
+            }
             (Part::Page, Some(tab)) => Some((MenuFor::App(tab), self.core.app_abilities(tab)?)),
             (Part::Bar, _) if self.core.editing().is_some() || self.core.finding().is_some() => {
                 Some((MenuFor::Bar, FIELD_MENU.map(|(ability, _)| ability).to_vec()))
@@ -495,6 +530,9 @@ impl Shell {
     /// What a touch lands on now.
     fn scene(&mut self) -> Option<Scene> {
         let layout = self.screen.layout?;
+        if self.own.is_some() {
+            return Some(Scene { layout, popup: None, page: Some(OWN), bar_typing: false });
+        }
         let popup =
             self.screen.popup_rect().zip(self.screen.popup.as_ref().map(|popup| popup.grabs));
         let current = self.core.tabs().current().id;
@@ -519,13 +557,17 @@ impl Shell {
     }
 
     /// Back: the phone's keyboard put away while it is up, the field
-    /// keeping its caret; else the browser's Back, and when there is
-    /// nowhere to go back to, the browser behind the other apps.
+    /// keeping its caret; else the app alone's Back, or the browser's; and
+    /// when there is nowhere to go back to, the home screen.
     fn back(&mut self) {
         self.measure();
         if self.keyboard_up {
             self.app.hide_soft_input(false);
             self.settling = Some(Instant::now());
+        } else if self.own.is_some() {
+            if !self.own_back() {
+                self.java.to_back();
+            }
         } else if !self.send(Event::Back) {
             self.java.to_back();
         }
@@ -534,7 +576,9 @@ impl Shell {
     /// A key: the browser's shortcut, if it is one; else the field's
     /// with the keyboard.
     fn key_down(&mut self, key: Key, modifiers: Modifiers) {
-        let command = modifiers.control || modifiers.alt || self.keyboard.field().is_none();
+        // The app alone has no browser to take shortcuts.
+        let command = self.own.is_none()
+            && (modifiers.control || modifiers.alt || self.keyboard.field().is_none());
         if command && self.send(Event::Shortcut { key, modifiers }) {
             return;
         }
@@ -569,16 +613,21 @@ impl Shell {
         // Looked for after whatever woke the loop: a finger held still
         // still sends moves, so the time it is due may never time out.
         self.long_press();
-        let bar = self.core.bar_height();
+        let alone = self.own.is_some();
+        let bar = if alone { 0.0 } else { self.core.bar_height() };
         if self.screen.lay_out(bar, self.insets, self.scale) {
             self.stale = Stale::ALL;
         }
-        if self.core.take_redraw() || self.stale.bar {
-            self.screen.draw_bar(&mut self.core, self.dark);
-            self.stale.bar = false;
+        if alone {
+            self.follow_own();
+        } else {
+            if self.core.take_redraw() || self.stale.bar {
+                self.screen.draw_bar(&mut self.core, self.dark);
+                self.stale.bar = false;
+            }
+            self.follow_popup();
+            self.follow_page();
         }
-        self.follow_popup();
-        self.follow_page();
         self.follow_web();
         self.follow_keyboard();
         self.screen.show(self.dark);
@@ -592,8 +641,11 @@ impl Shell {
             return;
         };
         let front = self.core.tabs().current().id;
-        self.webs.follow(&self.java, front, layout.page());
-        let over = self.screen.popup_pixels().filter(|_| self.webs.has(front));
+        // The app alone covers the browser's pages.
+        let shown = self.own.is_none().then_some(front);
+        self.webs.follow(&self.java, shown, layout.page());
+        let over =
+            self.screen.popup_pixels().filter(|_| shown.is_some_and(|tab| self.webs.has(tab)));
         match over {
             Some((rect, rgba)) => {
                 let print =
@@ -644,7 +696,9 @@ impl Shell {
     /// held, the caret having moved.
     fn follow_keyboard(&mut self) {
         let menu = self.screen.popup.as_ref().is_some_and(|popup| popup.grabs);
-        let field = if menu {
+        let field = if let Some(own) = self.own.as_mut() {
+            own.window.field_kind().map(|kind| Field::App(OWN, kind))
+        } else if menu {
             // A menu open takes the keyboard, as on the desktop.
             None
         } else if self.core.editing().is_some() {

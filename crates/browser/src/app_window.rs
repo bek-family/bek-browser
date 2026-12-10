@@ -92,6 +92,12 @@ impl AppWindow {
         self.app.abilities()
     }
 
+    /// What the app's text field in focus takes; none, with no text field
+    /// in focus.
+    pub fn field_kind(&mut self) -> Option<apps::FieldKind> {
+        self.app.field_kind()
+    }
+
     /// Whether the pointer is over a text field of the app.
     pub fn over_text(&mut self) -> bool {
         self.app.over_text()

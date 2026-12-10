@@ -108,6 +108,7 @@ The default browser is chosen in the desktop's settings	Браузер по ум
 Update to {version}	Обновить до версии {version}
 Add to desktop	Добавить на рабочий стол
 Remove from desktop	Убрать с рабочего стола
+Add to home screen	Добавить на главный экран
 {address} is a web page, not an app	{address} — это веб-страница, а не приложение
 # A text field's menu in an app
 Cut	Вырезать

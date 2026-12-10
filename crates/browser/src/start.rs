@@ -62,6 +62,8 @@ pub struct StartPage {
     details: Option<String>,
     /// Whether Remove has been pressed once, to be pressed again.
     removing: bool,
+    /// Whether it is a phone's: an app goes on its home screen.
+    phone: bool,
 }
 
 impl StartPage {
@@ -71,7 +73,14 @@ impl StartPage {
     ///
     /// When its markup or stylesheet is wrong: a fault of the build.
     pub fn new(language: Language) -> Result<Self, Error> {
-        Ok(Self { view: View::new(MARKUP, STYLE, language)?, details: None, removing: false })
+        let view = View::new(MARKUP, STYLE, language)?;
+        Ok(Self { view, details: None, removing: false, phone: false })
+    }
+
+    /// The page made a phone's: its apps go on the home screen, not the
+    /// desktop.
+    pub fn set_phone(&mut self) {
+        self.phone = true;
     }
 
     /// Whether it says it is a private window's.
@@ -309,7 +318,11 @@ impl StartPage {
         let open_words = self.view.words("word-open")?;
         self.view.write(open, &open_words)?;
         let desktop = self.view.find("details-desktop")?;
-        let words = if on_desktop { "word-off-desktop" } else { "word-on-desktop" };
+        let words = match (self.phone, on_desktop) {
+            (true, _) => "word-on-home",
+            (false, true) => "word-off-desktop",
+            (false, false) => "word-on-desktop",
+        };
         let desktop_words = self.view.words(words)?;
         self.view.write(desktop, &desktop_words)?;
         let sure = if self.removing { "word-remove-sure" } else { "word-remove" };

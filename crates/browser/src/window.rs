@@ -310,9 +310,11 @@ impl Window {
     }
 
     /// The window made a phone's: one window, no desktop; its menu
-    /// leaves out what only a desktop does.
+    /// leaves out what only a desktop does, and its apps go on the phone's
+    /// home screen.
     pub fn set_phone(&mut self) {
         self.frame.phone = true;
+        self.start_page.set_phone();
         self.refresh();
     }
 

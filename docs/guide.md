@@ -40,7 +40,11 @@ nowhere to go back to it goes to the start page, and from there the
 browser goes behind your other apps. Web pages open in their tabs, in
 Android's WebView (keep "Android System WebView" up to date: an old one
 breaks some sites); a file a page downloads goes to Downloads, the
-system telling of it in a notification. Apps' songs play through the phone's player; "Add
+system telling of it in a notification. An app goes on the phone's home
+screen from the menu ("Add to home screen") or its page on the start
+page: its icon, its letter on its colour, opens it alone, as an app of
+the phone's, with nothing of the browser's; Back leaves it for the home
+screen, and the browser's own icon brings the browser back as it was. Apps' songs play through the phone's player; "Add
 songs", "Add files" and "Save a copy" open the phone's own file picker.
 The phone's camera, calls and messages are not yet reached, as on the
 desktop, nor are videos played.

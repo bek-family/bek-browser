@@ -181,6 +181,24 @@ fn a_phones_back_gives_up_the_field_then_goes_back_and_is_not_taken_at_the_start
 }
 
 #[test]
+fn a_phone_puts_the_app_in_front_on_its_home_screen_and_keeps_its_tab() {
+    let counter = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/apps/counter.wasm");
+    let mut window = window(Some(&format!("file://{counter}")));
+    window.set_phone();
+    let started = std::time::Instant::now();
+    while window.launcher().is_none() {
+        assert!(started.elapsed() < std::time::Duration::from_secs(120), "the app did not come");
+        window.handle(Event::Tick);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let effects = window.command(Command::Desktop);
+    let [Effect::AddToHome(launcher)] = &effects[..] else { panic!("{effects:?}") };
+    assert_eq!((launcher.title.as_str(), launcher.letter()), ("Counter", "C".to_owned()));
+    assert!(launcher.tint().starts_with('#'));
+    assert_eq!(window.tabs().all().len(), 1, "its tab stays");
+}
+
+#[test]
 fn a_phones_back_with_nowhere_to_go_goes_to_the_start_page_and_leaves_from_it() {
     let mut window = window(Some("a.com"));
     window.set_phone();

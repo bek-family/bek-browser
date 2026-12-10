@@ -101,10 +101,7 @@ impl Window {
                 self.remove_app(&name);
                 Vec::new()
             }
-            Action::Desktop(name) => {
-                self.toggle_desktop_of(&name);
-                Vec::new()
-            }
+            Action::Desktop(name) => self.toggle_desktop_of(&name),
         };
         self.profile_mut().changed();
         effects

@@ -4,4 +4,5 @@
 <resources>
     <string name="downloading">Downloading %1$s</string>
     <string name="cannot_download">This file cannot be downloaded</string>
+    <string name="cannot_pin">This phone cannot add icons to its home screen</string>
 </resources>

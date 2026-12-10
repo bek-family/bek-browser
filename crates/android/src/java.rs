@@ -279,6 +279,40 @@ impl Java {
         self.call(|env, activity| env.call_method(activity, "menuChosen", "()I", &[])?.i())
     }
 
+    /// What the activity was started for since last asked: an app's
+    /// target, from its home-screen icon; empty for the browser itself.
+    pub fn take_launch(&self) -> Option<String> {
+        self.call(|env, activity| {
+            let launch =
+                env.call_method(activity, "takeLaunch", "()Ljava/lang/String;", &[])?.l()?;
+            text(env, launch)
+        })
+        .flatten()
+    }
+
+    /// The app `target` put on the home screen: its `title`, its icon's
+    /// `letter` on `color` (ARGB).
+    pub fn pin_app(&self, target: &str, title: &str, letter: &str, color: i32) {
+        self.call(|env, activity| {
+            let (target, title, letter) =
+                (env.new_string(target)?, env.new_string(title)?, env.new_string(letter)?);
+            let arguments = [
+                JValue::Object(&target),
+                JValue::Object(&title),
+                JValue::Object(&letter),
+                JValue::Int(color),
+            ];
+            let signature = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V";
+            env.call_method(activity, "pinApp", signature, &arguments)?.v()
+        });
+    }
+
+    /// What the phone's recent apps call the browser: an app's title; its
+    /// own for "".
+    pub fn task_label(&self, label: &str) {
+        self.with_text("taskLabel", label);
+    }
+
     /// The keyboard's focus taken back from a web page.
     pub fn take_focus(&self) {
         self.call(|env, activity| env.call_method(activity, "takeFocus", "()V", &[])?.v());

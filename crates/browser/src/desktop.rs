@@ -27,6 +27,20 @@ pub struct Launcher {
     pub about: String,
 }
 
+impl Launcher {
+    /// Its icon's colour, as the start page draws its tile: `#rrggbb`.
+    #[must_use]
+    pub fn tint(&self) -> &'static str {
+        crate::start::tint(&self.name)
+    }
+
+    /// Its icon's letter: its title's first, upper case.
+    #[must_use]
+    pub fn letter(&self) -> String {
+        self.title.chars().next().map(char::to_uppercase).map(String::from_iter).unwrap_or_default()
+    }
+}
+
 /// Where the entries go, where their icons go, and the program they run;
 /// nowhere for a test's window.
 #[derive(Clone, Debug, Default)]
@@ -101,7 +115,7 @@ impl Desktop {
     pub fn add(&self, launcher: &Launcher) -> io::Result<()> {
         let places = self.places.as_ref().ok_or_else(|| io::Error::other("no desktop"))?;
         let icon = places.icon(&launcher.target);
-        write(&icon, icon_svg(&launcher.name, &launcher.title).as_bytes())?;
+        write(&icon, icon_svg(launcher).as_bytes())?;
         write(&places.entry(&launcher.target), places.entry_text(launcher, &icon).as_bytes())
     }
 
@@ -202,10 +216,9 @@ fn write(file: &Path, bytes: &[u8]) -> io::Result<()> {
 
 /// An app's icon: its title's first letter on the colour its name picks,
 /// in a square with round corners.
-fn icon_svg(name: &str, title: &str) -> String {
-    let letter = title.chars().next().map(char::to_uppercase).map(String::from_iter);
-    let letter = xml(&letter.unwrap_or_default());
-    let tint = crate::start::tint(name);
+fn icon_svg(launcher: &Launcher) -> String {
+    let letter = xml(&launcher.letter());
+    let tint = launcher.tint();
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\" \
          viewBox=\"0 0 128 128\">\n\
@@ -320,7 +333,13 @@ mod tests {
 
     #[test]
     fn a_letter_that_is_markup_is_escaped_and_a_test_desktop_writes_nothing() {
-        assert!(icon_svg("x", "<b>").contains(">&lt;</text>"));
+        let launcher = Launcher {
+            target: "x".into(),
+            name: "x".into(),
+            title: "<b>".into(),
+            about: String::new(),
+        };
+        assert!(icon_svg(&launcher).contains(">&lt;</text>"));
         let nowhere = Desktop::default();
         assert!(nowhere.add(&notes()).is_err() && !nowhere.has("notes"));
         assert!(nowhere.remove("notes").is_ok());

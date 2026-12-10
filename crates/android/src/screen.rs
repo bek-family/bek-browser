@@ -119,6 +119,16 @@ impl Screen {
         self.changed |= drew_anew(&mut self.prints[1], canvas);
     }
 
+    /// The app shown alone drawn where the page is.
+    pub fn draw_own(&mut self, window: &mut browser::app_window::AppWindow, dark: bool) {
+        let Some(layout) = self.layout else {
+            return;
+        };
+        let canvas = sized(&mut self.page, layout.page());
+        window.draw(canvas, dark, layout.scale);
+        self.changed |= drew_anew(&mut self.prints[1], canvas);
+    }
+
     /// The open popup drawn again.
     pub fn draw_popup(&mut self, core: &mut Window, dark: bool) {
         let (Some(layout), Some(rect)) = (self.layout, self.popup_rect()) else {
@@ -180,11 +190,16 @@ struct Parts<'a> {
 fn compose(frame: &mut Frame, layout: &Layout, parts: &Parts<'_>, ground: Color) {
     let (bar, page) = (layout.bar(), layout.page());
     let screen = Rect::new(0.0, 0.0, layout.width, layout.height);
-    let top = parts.bar.map_or(ground, |canvas| frame::shown_at(canvas, (0, 0), ground));
+    // No bar (an app alone): the status bar's strip in the page's colour.
+    let bar_canvas = parts.bar.filter(|_| bar.height > 0.0);
+    let top = match (bar_canvas, parts.page) {
+        (Some(canvas), _) | (None, Some(canvas)) => frame::shown_at(canvas, (0, 0), ground),
+        (None, None) => ground,
+    };
     frame.fill(Rect::new(0.0, 0.0, layout.width, bar.y), top);
     frame.fill(Rect::new(0.0, bar.y, bar.x, screen.height - bar.y), ground);
     frame.fill(Rect::new(bar.right(), bar.y, screen.right() - bar.right(), screen.height), ground);
-    if let Some(canvas) = parts.bar {
+    if let Some(canvas) = bar_canvas {
         frame.put(canvas, (bar.x, bar.y), ground);
     }
     let foot = parts.page.map_or(ground, |canvas| {

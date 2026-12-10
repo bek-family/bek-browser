@@ -138,13 +138,14 @@ mod panes {
             }
         }
 
-        /// The page of `front` shown at `rect`; the others hidden.
-        pub fn follow(&mut self, java: &Java, front: TabId, rect: Rect) {
+        /// The page of `front` shown at `rect`, the others hidden; all of
+        /// them for none.
+        pub fn follow(&mut self, java: &Java, front: Option<TabId>, rect: Rect) {
             if self.placed != Some(rect) {
                 java.web_place(rect);
                 self.placed = Some(rect);
             }
-            let shown = self.has(front).then_some(front);
+            let shown = front.filter(|&front| self.has(front));
             if shown != self.shown {
                 java.web_show(shown.map(|tab| tab.0));
                 self.shown = shown;

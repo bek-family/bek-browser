@@ -233,6 +233,9 @@ pub enum Effect {
     /// The app `target` names (an installed app's name, or an app's
     /// address) opened in a window of its own: `bek-browser --app`.
     LaunchApp(String),
+    /// The app put on a phone's home screen: an icon there, its letter on
+    /// its colour, that opens it in a window of its own.
+    AddToHome(crate::desktop::Launcher),
     /// The desktop's file dialog shown for the app in a tab (`pick`): a
     /// file to open, read; or where to save what it hands, written. What
     /// became of it comes back as [`Event::Picked`].

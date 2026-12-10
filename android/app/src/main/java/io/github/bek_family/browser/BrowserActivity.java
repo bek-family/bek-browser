@@ -1,5 +1,6 @@
 package io.github.bek_family.browser;
 
+import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -28,6 +29,10 @@ import com.google.androidgamesdk.GameActivity;
  * to the activity's.
  */
 public final class BrowserActivity extends GameActivity {
+    /** What a home-screen icon of a Bek app asks for, and which app (its target). */
+    static final String OPEN_APP = "io.github.bek_family.browser.OPEN_APP";
+    static final String EXTRA_APP = "io.github.bek_family.browser.APP";
+
     /** How long a secret copied (a password) stays on the clipboard. */
     private static final long SECRET_KEPT_MS = 30_000;
     /** ClipDescription.EXTRA_IS_SENSITIVE, named in API 33. */
@@ -41,6 +46,12 @@ public final class BrowserActivity extends GameActivity {
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    /**
+     * What the activity was last started for, until the native side takes
+     * it: an app's target, from its home-screen icon; "" for the browser
+     * itself; null when nothing new.
+     */
+    private String launch;
     private ClipboardManager clipboard;
     /**
      * The clipboard's changes since a secret was put on it: the first is
@@ -66,6 +77,37 @@ public final class BrowserActivity extends GameActivity {
         clipboard = getSystemService(ClipboardManager.class);
         clipboard.addPrimaryClipChangedListener(() -> changes++);
         edgeToEdge(getWindow());
+        launched(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        launched(intent);
+    }
+
+    private synchronized void launched(Intent intent) {
+        String app = intent == null ? null : intent.getStringExtra(EXTRA_APP);
+        launch = app == null ? "" : app;
+    }
+
+    /** What the activity was started for since last asked (see `launch`). */
+    public synchronized String takeLaunch() {
+        String taken = launch;
+        launch = null;
+        return taken;
+    }
+
+    /** The app `target` put on the home screen: its title, letter and colour. */
+    public void pinApp(String target, String title, String letter, int color) {
+        main.post(() -> Shortcuts.pin(this, target, title, letter, color));
+    }
+
+    /** What the phone's recent apps call the browser now: an app's title; its own for "". */
+    public void taskLabel(String label) {
+        main.post(() -> setTaskDescription(
+            new ActivityManager.TaskDescription(label.isEmpty() ? null : label)));
     }
 
     @Override

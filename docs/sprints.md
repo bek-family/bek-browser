@@ -637,3 +637,41 @@ uchun keyinga qoldi).
 Telefondagi Android System WebView 103 (2022) — GitHub'ning yangi
 JavaScript'i unda ishlamaydi (`Promise.withResolvers`); Play Market'dan
 yangilash kerak. Sinov fayllari va ma'lumotlari o'chirildi.
+
+## B8.2 — Bek ilovalari bosh ekranga
+
+Egasining so'rovi (2026-12-10): "ilova sifatida chiqarishchi?" →
+tanlovi: "Bek ilovalari bosh ekranga" (desktopdagi "Ish stoliga
+chiqarish"ning telefondagisi).
+
+**Holati (2026-12-10): yopildi.**
+
+- **Yadro:** telefonda (`Window::set_phone`) menyudagi va boshlang'ich
+  sahifadagi ilova varag'idagi band "Bosh ekranga qoʻshish" deydi va
+  `Effect::AddToHome(Launcher)` beradi (tab yopilmaydi; desktopdagi
+  `.desktop` fayl yozilmaydi). `Launcher::tint`/`letter` — ikonka rangi va
+  harfi, start sahifadagidek. `AppWindow::field_kind`. Test: telefonda
+  Counter'ning menyusi `AddToHome` beradi, tabi qoladi.
+- **Android:** yorliq tizimning pinned shortcut'i (`Shortcuts.java`):
+  adaptive ikonka — rangi va oq harfi; bosilganda `OPEN_APP` intent'i
+  brauzerni o'sha ilovaga ochadi. Brauzer bitta activity (android-activity
+  bir jarayonda ikki activity'ni ko'tarmaydi), shuning uchun ilova o'sha
+  oynada "yolg'iz" ko'rsatiladi (`shell/own.rs`, yadroning `AppWindow`i):
+  panel yo'q, status bar ostidan pastgacha ilova; Back — ilovaning o'zi,
+  keyin bosh ekran; brauzer orqada o'z holicha turadi va o'z ikonkasi
+  bilan qaytadi. Teginish, klaviatura, uzoq bosish menyusi, picker,
+  musiqa ilovaga `OWN` (hech yaratilmaydigan tab raqami) orqali boradi.
+- **Poco'da:** Kalkulyator menyudan, Seyf ilova varag'idan bosh ekranga
+  qo'shildi (MIUI "yorliqlarni bosh ekranga qoʻshish" ruxsatini bir marta
+  so'radi — berildi); ikonkalar start sahifadagi rangda; Kalkulyator
+  ikonkasidan yolg'iz ochildi, 9 × 9 = 81; Back bosh ekranga, bek-browser
+  ikonkasi brauzerni panel bilan qaytardi; Seyf yolg'iz ochilib, parol
+  maydoniga maxfiy klaviatura chiqdi, yozish va uzoq bosish menyusi
+  ishladi.
+- **Topilma:** yuklovchining uyg'otishi Android'da boshqa hodisa bilan
+  bir aylanishga tushsa `PollEvent::Wake` kelmaydi — yolg'iz ilova
+  "Ilova ochilmoqda"da qolardi. Endi u har aylanishda so'raladi.
+
+**Qilinmaganlar:** MIUI Recents'da karta "bek-browser" nomida (vazifa
+sarlavhasini ko'rsatmaydi); ikkita ilova bir vaqtda alohida kartada
+ochilmaydi — bitta activity.
