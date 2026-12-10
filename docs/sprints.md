@@ -3,7 +3,7 @@
 Reja: `docs/plan.md`. Har sprint tugagach "Ochiq qolganlar" bo'sh bo'lishi
 kerak: yarim qolgan ish keyingi sprintga o'tmaydi.
 
-**Joriy sprint: B7 (Windows, keyin — egasi qachon desa).**
+**Joriy sprint: B8 (Android, brauzer ko'rinishida).** B7 (Windows) — keyin, egasi qachon desa.
 
 ## B0 — Poydevor
 
@@ -536,3 +536,25 @@ Sinov:
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism
 yoziladi.
+
+## B8 — Android, brauzer ko'rinishida
+
+Egasining so'rovi (2026-12-10): "browser bo'lsa browser, faqat ilovalarni
+hammasini ishlatib ko'rmoqchiman" — Poco X3 NFC'da (Android 12) do'kondagi
+ilovalar ishlashi kerak. bek-host'ning APK'si bunga yaramaydi: u eski
+`bek:host` dunyosidagi ilovalarni ochadi, do'kondagilar esa `bek:phone`'da.
+
+**Maqsad:** yadro (`crates/browser`) o'zgarmay telefonda ishlaydi; yangi
+old qism `crates/android` uni GameActivity'da ko'rsatadi, xuddi
+`crates/linux` GTK'da ko'rsatganidek.
+
+| ID | Ish |
+|---|---|
+| B8-1 | `crates/android` (cdylib, android-activity/GameActivity), Gradle loyihasi `android/`, `cargo xtask apk [--install]` |
+| B8-2 | Ekran: tizim panellari ostida panel, uning ostida tabning sahifasi, ustida popup; zichlik (dpi) bo'yicha masshtab; yorug'/qorong'i |
+| B8-3 | Teginish: panelda bosish, sahifada bosish va sudrash (scroll, swipe), popup tashqarisiga bosilsa yopiladi; Back tugmasi: ilova → tab tarixi → fon |
+| B8-4 | Klaviatura: telefon klaviaturasi matn maydoni fokusda chiqadi, yozilgani (bashorat, kirill, `oʻ`) va o'chirilgani maydonga boradi, ✓ — Enter; sahifa klaviatura ustida qoladi |
+| B8-5 | Platforma: ma'lumot ilovaning ichki papkasida, tizim tili, clipboard, tizimdan uyg'otish |
+| B8-6 | Ilovalar: musiqa (MediaPlayer), fayl tanlash va saqlash (Android'ning oynasi), veb-manzillar tizim brauzerida |
+| B8-7 | Telefonda menyu: desktopga tegishli bandlar (yangi oyna, chop etish, ish stoli, dasturchi vositalari) yashiriladi |
+| B8-8 | Sinov: Poco'da do'kondagi har ilova o'rnatilib ishlatiladi; hujjatlar |

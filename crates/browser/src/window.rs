@@ -469,6 +469,7 @@ impl Window {
             }
             Event::Shortcut { key, modifiers } => self.shortcut(key, modifiers),
             Event::Key { key, modifiers } => self.key(key, modifiers),
+            Event::Back => self.back(),
             Event::Text(text) | Event::Pasted(text) => self.type_text(&text),
             Event::Preedit(text) => self.compose(text),
             Event::Blurred => {

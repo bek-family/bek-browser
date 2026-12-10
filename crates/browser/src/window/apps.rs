@@ -11,7 +11,7 @@ use render::Canvas;
 
 use super::{Effect, Outcome, Way, Window};
 use crate::address;
-use crate::apps::{Ability, AppInput, AppTab, NOT_INSTALLED, Scratch, Waker};
+use crate::apps::{Ability, AppInput, AppTab, FieldKind, NOT_INSTALLED, Scratch, Waker};
 use crate::tabs::TabId;
 
 impl Window {
@@ -162,6 +162,12 @@ impl Window {
     /// none, with no text field in focus there.
     pub fn app_abilities(&mut self, tab: TabId) -> Option<Vec<Ability>> {
         self.apps.get_mut(&tab)?.abilities()
+    }
+
+    /// What the text field in focus in `tab`'s app takes; none, with no
+    /// text field in focus there: a phone's keyboard shows for one.
+    pub fn app_field(&mut self, tab: TabId) -> Option<FieldKind> {
+        self.apps.get_mut(&tab)?.field_kind()
     }
 
     /// Whether the pointer is over a text field of `tab`'s app.

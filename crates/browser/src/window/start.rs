@@ -49,13 +49,15 @@ impl Window {
                 self.start_page.press(fonts, Some(*at));
                 Vec::new()
             }
+            AppInput::Release { .. } if self.start_page.release() => Vec::new(),
             AppInput::Release { at } => {
-                self.start_page.press(fonts, None);
                 let action = self.start_page.action_at(fonts, *at);
                 action.map_or_else(Vec::new, |action| self.act_on_start(tab, action))
             }
             AppInput::Move { at } => {
-                self.redraws.start |= self.start_page.hover(fonts, Some(*at)).1;
+                let moved = self.start_page.drag(*at);
+                self.redraws.start |=
+                    moved.unwrap_or_else(|| self.start_page.hover(fonts, Some(*at)).1);
                 Vec::new()
             }
             AppInput::Leave => {

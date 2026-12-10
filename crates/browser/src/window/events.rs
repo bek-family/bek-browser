@@ -28,6 +28,10 @@ pub enum Event {
     Shortcut { key: Key, modifiers: Modifiers },
     /// A key pressed in the bar, which the input method did not take.
     Key { key: Key, modifiers: Modifiers },
+    /// A phone's Back button: what is open closed, else the page in front
+    /// sent back. Not taken when there is nowhere to go back to: the phone
+    /// then leaves the browser.
+    Back,
     /// Text typed, as the input method gives it.
     Text(String),
     /// What the input method is composing, not yet typed; empty once done.

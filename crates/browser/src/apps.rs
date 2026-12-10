@@ -19,9 +19,9 @@ pub use apphost::{AudioAsk, AudioView, MAX_PICKED, PickAsk, Picked, VideoAsk, co
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
-pub use self::desk::{cache_folder, data_folder, locale, shared_file};
+pub use self::desk::{cache_folder, data_folder, keep_files_in, locale, shared_file, speak};
 pub(crate) use self::desk::{home, xdg};
-pub use self::input::{AppInput, FIELD_MENU};
+pub use self::input::{AppInput, FIELD_MENU, FieldKind};
 use self::load::Loaded;
 pub use self::load::engine;
 use crate::language::Language;
@@ -517,6 +517,18 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    #[test]
+    fn a_fields_kind_is_its_inputmode_else_its_type_and_a_password_always_one() {
+        assert_eq!(FieldKind::of("textarea", Some("password"), None), FieldKind::Lines);
+        assert_eq!(FieldKind::of("input", Some("Password "), Some("numeric")), FieldKind::Password);
+        assert_eq!(FieldKind::of("input", Some("text"), Some("tel")), FieldKind::Phone);
+        assert_eq!(FieldKind::of("input", Some("number"), None), FieldKind::Number);
+        assert_eq!(FieldKind::of("input", Some("search"), Some("email")), FieldKind::Email);
+        assert_eq!(FieldKind::of("input", Some("url"), None), FieldKind::Address);
+        assert_eq!(FieldKind::of("input", None, None), FieldKind::Text);
+        assert_eq!(FieldKind::of("input", Some("color"), Some("")), FieldKind::Text);
+    }
 
     #[test]
     fn a_private_windows_app_keeps_its_data_in_a_folder_gone_with_the_window() {

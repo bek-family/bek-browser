@@ -14,7 +14,10 @@
 //!   Debian package in `target/deb`.
 //! - `cargo xtask flatpak`: the browser built as a Flatpak, offline, and
 //!   bundled in `target/flatpak`.
+//! - `cargo xtask apk [--install]`: the browser built for Android as an
+//!   APK in `target/apk`; installed on the phone adb sees and started.
 
+mod apk;
 mod deb;
 mod drive;
 mod flatpak;
@@ -47,7 +50,8 @@ fn main() -> ExitCode {
                 .and_then(|()| drive::run(&arguments[1..])),
             Some("deb") => deb::run(),
             Some("flatpak") => flatpak::run(),
-            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | deb | flatpak"
+            Some("apk") => apk::run(&arguments[1..]),
+            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | deb | flatpak | apk [--install]"
                 .into()),
         };
     match result {

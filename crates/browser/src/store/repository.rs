@@ -86,9 +86,7 @@ pub fn get(url: &str, most: u64) -> Result<Vec<u8>, String> {
 /// Where the browser's settings are: `$XDG_CONFIG_HOME/bek-browser`.
 #[must_use]
 pub fn config_folder() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-    let home = || std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from);
-    config.unwrap_or_else(|| home().join(".config")).join("bek-browser")
+    crate::apps::xdg("XDG_CONFIG_HOME", ".config").join("bek-browser")
 }
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {

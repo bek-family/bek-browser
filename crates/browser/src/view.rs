@@ -13,6 +13,9 @@ use crate::language::Language;
 /// The browser's colours, light and dark, which every page of its own
 /// shares.
 const TOKENS: &str = include_str!("../ui/tokens.css");
+/// How far a held press may move and still click, in the page's pixels:
+/// a hand's tremble, as on an app's page.
+const TAP_SLOP: f32 = 6.0;
 
 /// Why a page of the browser's own could not be built: its own files are
 /// wrong.
@@ -38,6 +41,17 @@ pub struct View {
     pub images: Images,
     pub viewport: Viewport,
     pub language: Language,
+    /// The press held on it, which a drag turns into scrolling.
+    held: Option<Held>,
+}
+
+/// A press held on a page: where it went down, where it last was, and
+/// whether it has been dragged far enough to scroll the page.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    from: (f32, f32),
+    last: (f32, f32),
+    dragging: bool,
 }
 
 impl View {
@@ -53,7 +67,7 @@ impl View {
         document.add_stylesheet(TOKENS)?;
         document.add_stylesheet(style)?;
         let viewport = Viewport::new(Rect::new(0.0, 0.0, 0.0, 0.0), false);
-        Ok(Self { document, images: Images::default(), viewport, language })
+        Ok(Self { document, images: Images::default(), viewport, language, held: None })
     }
 
     /// The page `markup` describes again, in `language`, scrolled as this
@@ -151,9 +165,34 @@ impl View {
         page::scroll_at(&mut self.document, self.viewport, at, by)
     }
 
-    /// What is at a place shown pressed (`:active`); `None` once released.
+    /// What is at a place shown pressed (`:active`), and held: a drag from
+    /// it scrolls the page ([`View::drag`]). `None` once released.
     pub fn press(&mut self, fonts: &mut Fonts, at: Option<(f32, f32)>) {
         self.document.pressed = at.and_then(|at| self.element_at(fonts, at));
+        self.held = at.map(|at| Held { from: at, last: at, dragging: false });
+    }
+
+    /// The press held moved to `at`, as a finger drags a phone's page:
+    /// once it has gone far enough, what is under it scrolled with it, and
+    /// nothing shown pressed. `None` with nothing held; else whether the
+    /// page moved.
+    pub fn drag(&mut self, at: (f32, f32)) -> Option<bool> {
+        let held = self.held.as_mut()?;
+        let by = (held.last.0 - at.0, held.last.1 - at.1);
+        held.last = at;
+        held.dragging |= (at.0 - held.from.0).hypot(at.1 - held.from.1) > TAP_SLOP;
+        if !held.dragging {
+            return Some(false);
+        }
+        let from = held.from;
+        self.document.pressed = None;
+        Some(self.scroll_at(from, by))
+    }
+
+    /// The press let go: whether it was a drag, which clicks nothing.
+    pub fn release(&mut self) -> bool {
+        self.document.pressed = None;
+        self.held.take().is_some_and(|held| held.dragging)
     }
 
     /// Where `node` is drawn, by the last drawing, in the page's pixels.
@@ -204,5 +243,32 @@ impl View {
     /// When the markup has no such words.
     pub fn words(&self, id: &str) -> Result<String, Error> {
         Ok(self.document.text_content(self.find(id)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_press_dragged_scrolls_the_page_and_its_release_clicks_nothing() {
+        let markup = r#"<div class="long" data-control="long">a</div>"#;
+        let mut view = View::new(markup, ".long { height: 1000px; }", Language::English).unwrap();
+        let (mut fonts, mut canvas) = (Fonts::new(), Canvas::new(200, 100));
+        view.draw(&mut canvas, &mut fonts, false, 1.0);
+        view.press(&mut fonts, Some((50.0, 80.0)));
+        assert!(view.document.pressed.is_some(), "shown pressed");
+        assert_eq!(view.drag((50.0, 77.0)), Some(false), "a tremble moves nothing");
+        assert_eq!(view.drag((50.0, 40.0)), Some(true), "a drag scrolls");
+        assert!(view.document.pressed.is_none(), "and is no press");
+        assert!(view.release(), "its release is a drag's");
+        assert_eq!(view.drag((50.0, 30.0)), None, "nothing held");
+        view.draw(&mut canvas, &mut fonts, false, 1.0);
+        assert_eq!(
+            view.control_at(&mut fonts, (50.0, 50.0)).map(|(_, name)| name).as_deref(),
+            Some("long")
+        );
+        view.press(&mut fonts, Some((50.0, 50.0)));
+        assert!(!view.release(), "a tap");
     }
 }

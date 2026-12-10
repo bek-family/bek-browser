@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The browser is one native library (libbek_browser.so, crates/android)
+     behind BrowserActivity, a GameActivity: its input connection carries
+     the phone's own keyboard's text, where NativeActivity's has only key
+     events. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Apps and the store come over the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- enableOnBackInvokedCallback="false": Android 13 and later otherwise
+         handle Back themselves and close the activity from any page; with it
+         off, Back reaches the native side as a key, which goes back first.
+         allowBackup="false": apps keep secrets (Vault's), which a cloud
+         backup must not carry. -->
+    <application
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="bek-browser"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+
+        <!-- configChanges: every change there is, since the native side
+             handles them all (it lays out and draws again, and reads the
+             theme and the language from the configuration); one left out
+             would have Android destroy the activity to make it again. -->
+        <activity
+            android:name=".BrowserActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode|grammaticalGender|fontWeightAdjustment"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing">
+
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="bek_browser" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

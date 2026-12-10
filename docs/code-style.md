@@ -15,12 +15,12 @@ Every change keeps the code as clean as the code around it. `cargo xtask check` 
 - **Types over strings:** an action, a mode or a button is an enum, never a string compared by hand.
 - **No magic numbers:** a value that means something is a named constant with a comment saying what it is and why it is that.
 - **Errors:** libraries return typed errors (`thiserror`). Only `xtask`, a developer's tool, uses `Box<dyn Error>`. The browser does not panic on a bad page, a bad app or a bad address; it says what went wrong where the person is looking and goes on. `expect` is for invariants, and its message says which.
-- **`unsafe` is forbidden** in the whole workspace (`unsafe_code = "forbid"`). GTK and WebKit are reached through their safe bindings.
+- **`unsafe` is forbidden** in the whole workspace (`unsafe_code = "forbid"`). GTK and WebKit are reached through their safe bindings. The one exception is `crates/android`, where Android is reached through its C and Java interfaces: there `unsafe_code` is denied, and the two places that must (the entry point Android calls, and `java.rs` taking hold of the virtual machine) allow it, each with a `SAFETY` comment saying why it holds.
 
 ## Where things live
 
 - **The browser's logic is in `crates/browser`**, which knows nothing of GTK: what a person does comes in as an event, and what the window must do goes out as an effect. Everything a test can check without a screen is checked there.
-- **A platform's window is its own crate** (`crates/linux`): it turns the platform's input into events and the effects into widgets, and holds no browser logic of its own.
+- **A platform's window is its own crate** (`crates/linux`, `crates/android`): it turns the platform's input into events and the effects into widgets, and holds no browser logic of its own. What it can decide without the platform (`crates/android`'s layout, touch, typing and frame) is plain Rust, tested on the desktop.
 - **The browser's own pages** (its bar, its start page, its settings) are markup and CSS in files of their own (`crates/browser/ui/`), drawn by Bek's engine: no HTML or CSS built in code.
 
 ## Documentation and comments

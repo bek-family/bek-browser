@@ -165,6 +165,22 @@ fn back_goes_only_once_the_page_says_it_can() {
 }
 
 #[test]
+fn a_phones_back_gives_up_the_field_then_goes_back_and_is_not_taken_at_the_start() {
+    let mut window = window(Some("a.com"));
+    assert!(!window.handle(Event::Back).handled, "nowhere to go back to");
+    shortcut(&mut window, Key::Character('l'), Modifiers::CONTROL);
+    window.handle(Event::Text("typed".into()));
+    let given_up = window.handle(Event::Back);
+    assert_eq!(given_up.effects, [Effect::ClosePopup, Effect::FocusPage(TabId(1))]);
+    assert!(window.editing().is_none());
+    let news = News::History { back: true, forward: false };
+    window.handle(Event::Page { tab: TabId(1), news });
+    let back = window.handle(Event::Back);
+    assert!(back.handled);
+    assert_eq!(back.effects, [Effect::Go { tab: TabId(1), way: Way::Back }]);
+}
+
+#[test]
 fn a_click_on_a_tab_shows_it_and_its_cross_closes_it() {
     let mut window = window(Some("a.com"));
     shortcut(&mut window, Key::Character('t'), Modifiers::CONTROL);

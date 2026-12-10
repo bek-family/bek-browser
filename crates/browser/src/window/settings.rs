@@ -45,8 +45,8 @@ impl Window {
                 self.settings_page.press(fonts, Some(*at));
                 Vec::new()
             }
+            AppInput::Release { .. } if self.settings_page.release() => Vec::new(),
             AppInput::Release { at } => {
-                self.settings_page.press(fonts, None);
                 let profile = self.profile.borrow();
                 let about = About {
                     updates: profile.updates.state(),
@@ -57,7 +57,9 @@ impl Window {
                 change.map_or_else(Vec::new, |change| self.change(change))
             }
             AppInput::Move { at } => {
-                self.redraws.start |= self.settings_page.hover(fonts, Some(*at)).1;
+                let moved = self.settings_page.drag(*at);
+                self.redraws.start |=
+                    moved.unwrap_or_else(|| self.settings_page.hover(fonts, Some(*at)).1);
                 Vec::new()
             }
             AppInput::Leave => {

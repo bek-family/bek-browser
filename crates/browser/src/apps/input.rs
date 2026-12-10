@@ -87,6 +87,46 @@ impl AppInput {
     }
 }
 
+/// What the text field in focus takes, for a phone's own keyboard to
+/// offer the keys for it: its `type`, or its `inputmode`, which says more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldKind {
+    Text,
+    /// A `textarea`: Enter starts a line.
+    Lines,
+    /// A password: the keyboard neither shows nor learns what is typed.
+    Password,
+    Number,
+    Phone,
+    Email,
+    Address,
+    Search,
+}
+
+impl FieldKind {
+    /// The kind of an element `tag` (`input`, `textarea`) whose `type` and
+    /// `inputmode` are these.
+    #[must_use]
+    pub fn of(tag: &str, kind: Option<&str>, mode: Option<&str>) -> Self {
+        if tag == "textarea" {
+            return FieldKind::Lines;
+        }
+        let kind = kind.unwrap_or_default().trim().to_ascii_lowercase();
+        if kind == "password" {
+            return FieldKind::Password;
+        }
+        let mode = mode.unwrap_or_default().trim().to_ascii_lowercase();
+        match if mode.is_empty() { kind.as_str() } else { mode.as_str() } {
+            "number" | "numeric" | "decimal" => FieldKind::Number,
+            "tel" => FieldKind::Phone,
+            "email" => FieldKind::Email,
+            "url" => FieldKind::Address,
+            "search" => FieldKind::Search,
+            _ => FieldKind::Text,
+        }
+    }
+}
+
 /// A held button: where it went down, where it is, whether it has moved
 /// far enough to be a drag, and whether it went down on a text field —
 /// whose text a drag then selects.
@@ -134,6 +174,20 @@ impl AppTab {
         let document = app.page().0;
         let element = document.hovered.and_then(|id| document.node(id)?.element());
         element.is_some_and(|element| element.is_field() && element.input_type() != "range")
+    }
+
+    /// What the text field in focus takes; none, with no text field in
+    /// focus.
+    #[must_use]
+    pub fn field_kind(&mut self) -> Option<FieldKind> {
+        let State::Running(app) = &mut self.state else {
+            return None;
+        };
+        let document = app.page().0;
+        self.editor.follow(document, Instant::now());
+        let element = document.node(self.editor.field()?)?.element()?;
+        let tag = element.tag.as_str();
+        Some(FieldKind::of(tag, element.attr("type"), element.attr("inputmode")))
     }
 
     /// What the menu of the field in focus may offer; none, with no text

@@ -4,6 +4,7 @@
 //! for find nothing.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 use apphost::{AlarmState, Cameras, Context, Manifest, Network, Setup, System};
 
@@ -13,6 +14,31 @@ use super::Waker;
 const DEFAULT_LOCALE: &str = "en-US";
 /// The languages Bek apps are written in; another falls back to English.
 const LANGUAGES: [&str; 3] = ["en", "uz", "ru"];
+
+/// The folder a platform with no home folder keeps the browser's files in
+/// ([`keep_files_in`]).
+static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+/// The language and region a platform with no environment for it says
+/// ([`speak`]).
+static LOCALE: Mutex<Option<String>> = Mutex::new(None);
+
+/// The browser's files kept under `folder` from now on — its data, its
+/// cache and its settings each in a folder of its own there — on a
+/// platform with no home folder and no XDG folders: Android, where an
+/// app has its own files and nothing else. Told once, before the first
+/// window.
+pub fn keep_files_in(folder: PathBuf) {
+    let _ = FOLDER.set(folder);
+}
+
+/// The platform's language and region as BCP 47 (`uz-UZ`), on a platform
+/// whose environment does not say them: Android's system's, told again
+/// when it changes.
+pub fn speak(locale: &str) {
+    if let Ok(mut said) = LOCALE.lock() {
+        *said = Some(locale.to_owned());
+    }
+}
 
 /// What an app starts with: what its manifest says it may do, less what
 /// the person took back (`allowed`, for an app installed from the store).
@@ -85,15 +111,19 @@ fn context(locale: &str, dark: bool, language: &str) -> Context {
 }
 
 /// The desktop's language and region as BCP 47 (`uz-UZ`, from `LANG`'s
-/// `uz_UZ.UTF-8`), and its language, one Bek apps are written in.
+/// `uz_UZ.UTF-8`), or what the platform said ([`speak`]); and its
+/// language, one Bek apps are written in.
 #[must_use]
 pub fn locale() -> (String, String) {
+    let said = LOCALE.lock().ok().and_then(|said| said.clone());
     let named = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .filter_map(|variable| std::env::var(variable).ok())
         .find(|value| !value.is_empty() && value != "C" && value != "POSIX");
-    let locale = named
-        .map(|value| value.split(['.', '@']).next().unwrap_or_default().replace('_', "-"))
+    let named =
+        named.map(|value| value.split(['.', '@']).next().unwrap_or_default().replace('_', "-"));
+    let locale = said
+        .or(named)
         .filter(|locale| !locale.is_empty())
         .unwrap_or_else(|| DEFAULT_LOCALE.to_owned());
     let language = locale.split('-').next().unwrap_or("en").to_lowercase();
@@ -122,15 +152,22 @@ pub fn cache_folder() -> PathBuf {
     xdg("XDG_CACHE_HOME", ".cache").join("bek-browser")
 }
 
-/// The folder an XDG `variable` names, or `under_home` in the user's home.
+/// The folder an XDG `variable` names, or `under_home` in the user's home:
+/// in the folder the platform keeps the browser's files in, when it said
+/// one ([`keep_files_in`]).
 pub(crate) fn xdg(variable: &str, under_home: &str) -> PathBuf {
-    std::env::var_os(variable)
+    let named = std::env::var_os(variable).filter(|_| FOLDER.get().is_none());
+    named
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| home().join(under_home))
 }
 
-/// The user's home folder.
+/// The user's home folder; the platform's folder for the browser's files,
+/// when it said one.
 pub(crate) fn home() -> PathBuf {
+    if let Some(folder) = FOLDER.get() {
+        return folder.clone();
+    }
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from)
 }

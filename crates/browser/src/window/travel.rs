@@ -4,8 +4,10 @@
 //! a site to an app, or from the start page to either, keeps the address
 //! it leaves, so that Back comes to it again.
 
-use super::{Effect, Window};
+use super::{Effect, Focus, Outcome, Way, Window};
 use crate::address;
+use crate::apps::AppTab;
+use crate::input::{Key, Modifiers};
 use crate::tabs::TabId;
 
 impl Window {
@@ -27,6 +29,24 @@ impl Window {
             }
         }
         self.load_in(tab, uri)
+    }
+
+    /// A phone's Back: a field of the bar given up, with its suggestions;
+    /// an open popup closed; else the page in front sent back, where it can
+    /// go back. Not taken when it cannot.
+    pub(super) fn back(&mut self) -> Outcome {
+        if self.focus != Focus::Page {
+            return self.key(Key::Escape, Modifiers::NONE);
+        }
+        if self.popup.is_some() {
+            return Outcome::taken(self.close_popup());
+        }
+        let current = self.tabs.current();
+        let takes_back = self.apps.get_mut(&current.id).is_some_and(AppTab::takes_back);
+        if !(current.history.back || !current.earlier.is_empty() || takes_back) {
+            return Outcome::default();
+        }
+        Outcome::taken(self.go(Way::Back))
     }
 
     /// The tab in front sent back (or forward) to the address it showed

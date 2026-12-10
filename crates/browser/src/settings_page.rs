@@ -200,6 +200,17 @@ impl SettingsPage {
         self.view.press(fonts, at);
     }
 
+    /// The press held moved to `at`: the page scrolled once it is a drag.
+    /// `None` with nothing held; else whether the page moved.
+    pub fn drag(&mut self, at: (f32, f32)) -> Option<bool> {
+        self.view.drag(at)
+    }
+
+    /// The press let go: whether it was a drag, which clicks nothing.
+    pub fn release(&mut self) -> bool {
+        self.view.release()
+    }
+
     pub fn scroll(&mut self, at: (f32, f32), by: (f32, f32)) -> bool {
         self.view.scroll_at(at, by)
     }
