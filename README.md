@@ -66,8 +66,8 @@ The packages are on the
 [releases page](https://github.com/bek-family/bek-browser/releases):
 
 ```sh
-sudo apt install ./bek-browser_0.1.0_amd64.deb      # Debian 14, Ubuntu 26.04
-flatpak install --user bek-browser-0.1.0.flatpak    # any distribution
+sudo apt install ./bek-browser_0.1.1_amd64.deb      # Debian 14, Ubuntu 26.04
+flatpak install --user bek-browser-0.1.1.flatpak    # any distribution
 ```
 
 The `.deb` needs GTK 4.20, WebKitGTK 2.50 and glibc 2.43 or newer; older

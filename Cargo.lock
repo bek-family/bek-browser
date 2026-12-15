@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "bek-browser"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "linux",
 ]
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "browser"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bek-apphost",
  "bek-package",
@@ -1853,7 +1853,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "linux"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bek-render",
  "browser",
@@ -3721,7 +3721,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bek-package",
 ]

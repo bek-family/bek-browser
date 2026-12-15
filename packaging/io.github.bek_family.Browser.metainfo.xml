@@ -36,6 +36,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="0.1.1" date="2026-12-15">
+      <description>
+        <p>Apps installed from the store reach the sites their makers name, so that apps of the network, such as Weather, work; each app's page lets you take that back.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-09">
       <description>
         <p>The first release: the web through WebKitGTK, Bek apps, the store, history, bookmarks, sessions, private windows, blocking and settings.</p>
