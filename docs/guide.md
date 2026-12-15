@@ -11,7 +11,7 @@ bek-browser runs on Linux with GTK 4.20 or newer and WebKitGTK 6.0 2.50 or
 newer: Ubuntu 26.04, Debian 14, Fedora 43, or any distribution through
 Flatpak.
 
-- **Debian, Ubuntu:** `sudo apt install ./bek-browser_0.1.0_amd64.deb`
+- **Debian, Ubuntu:** `sudo apt install ./bek-browser_0.1.1_amd64.deb`
   installs the browser, its icon and its menu entry, and the libraries it
   needs. `sudo apt remove bek-browser` removes it; what it kept of yours
   stays in your home folder (below).

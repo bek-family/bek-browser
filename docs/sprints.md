@@ -532,6 +532,31 @@ Sinov:
 
 **Ochiq qolganlar:** Flathub'ga yuborish — egasining qarori.
 
+## B6.8 — 0.1.1 release
+
+Egasining so'rovi (2026-12-15): do'konga Ob-havo qo'shildi va u alohida
+oynada shahar topa olmadi.
+
+**Holati (2026-12-15): yopildi.**
+https://github.com/bek-family/bek-browser/releases/tag/v0.1.1
+
+- **Xato:** `Store::keep` o'rnatilgan ilovaning faqat `needs`ini yozardi,
+  manifestidagi `network`ni esa yo'q; `AppTab` esa tarmoqni `network`
+  ruxsatiga qarab beradi. Do'kondan o'rnatilgan ilova tarmoqsiz qolardi
+  (havola yoki fayldan ochilgani — yo'q). Endi sayt nomlagan ilovaning
+  `needs`ida `network` ham bor, ilova varag'ida qaytarib olinadi
+  (`needs_of`, testi bilan).
+- **Tarkibi:** egasining qarori bilan faqat shu tuzatish — teg `v0.1.1`
+  `v0.1.0` ustidagi `e75a680`da, `main`da emas: `main`dagi Android ishlari
+  desktopni ham o'zgartiradi (qo'yib yuborilgan sahifa siljib boradi).
+- **Sinov:** bir ilova (faqat `network` bilan) sinov do'konidan 0.1.0 va
+  0.1.1'da o'rnatildi: birinchisida tarmoqsiz, ikkinchisida ishladi.
+  `.deb` toza `ubuntu:26.04` konteynerida, Flatpak o'z Xvfb ekranida:
+  do'kondan Ob-havo o'rnatilib, `--app` oynasida ochildi. Fayllar ommaviy
+  havoladan yuklab olinib, `sha256sum -c` o'tdi.
+
+**Ochiq qolganlar:** yo'q.
+
 ## B7 — Windows (keyin)
 
 WebView2, Win32 oyna, installer. Yadro va panel o'zgarmaydi, faqat old qism
