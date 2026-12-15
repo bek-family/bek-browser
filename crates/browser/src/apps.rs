@@ -19,8 +19,8 @@ pub use apphost::{AudioAsk, AudioView, MAX_PICKED, PickAsk, Picked, VideoAsk, co
 use page::Viewport;
 use render::{Canvas, Color, Fonts, Rect};
 
+pub(crate) use self::desk::{NETWORK, home, xdg};
 pub use self::desk::{cache_folder, data_folder, keep_files_in, locale, shared_file, speak};
-pub(crate) use self::desk::{home, xdg};
 pub use self::input::{AppInput, FIELD_MENU, FieldKind};
 use self::load::Loaded;
 pub use self::load::engine;

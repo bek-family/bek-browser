@@ -12,6 +12,8 @@ use super::Waker;
 
 /// The language an app is told when the desktop says none.
 const DEFAULT_LOCALE: &str = "en-US";
+/// The need to reach the sites a manifest names, among its other needs.
+pub const NETWORK: &str = "network";
 /// The languages Bek apps are written in; another falls back to English.
 const LANGUAGES: [&str; 3] = ["en", "uz", "ru"];
 
@@ -54,8 +56,7 @@ pub fn setup(
     let mut needs = manifest.map(|manifest| manifest.needs.clone()).unwrap_or_default();
     needs.retain(|need| may(need));
     let shared = needs.iter().any(|need| need == "files").then(shared_folder);
-    let origins =
-        manifest.filter(|_| may("network")).map(|m| m.network.clone()).unwrap_or_default();
+    let origins = manifest.filter(|_| may(NETWORK)).map(|m| m.network.clone()).unwrap_or_default();
     Setup {
         data: data_folder().join("apps").join(name),
         context: context(locale, dark, language),
