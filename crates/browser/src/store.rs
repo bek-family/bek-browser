@@ -16,7 +16,7 @@ use package::{Index, Manifest};
 pub use self::installed::Installed;
 use self::installed::Shelf;
 use self::repository::Repository;
-use crate::apps::{self, Waker};
+use crate::apps::{self, NETWORK, Waker};
 
 /// What the store knows of the repository's index.
 #[derive(Debug)]
@@ -196,17 +196,11 @@ impl Store {
     /// An app installed kept on the shelf, what it was let do kept.
     fn keep(&mut self, manifest: &Manifest) -> Result<(), String> {
         let (_, language) = apps::locale();
+        let needs = needs_of(manifest);
         let before = self.shelf.find(&manifest.name);
         let allowed = before.map_or_else(
-            || manifest.needs.clone(),
-            |before| {
-                manifest
-                    .needs
-                    .iter()
-                    .filter(|need| before.allowed.contains(need))
-                    .cloned()
-                    .collect()
-            },
+            || needs.clone(),
+            |before| needs.iter().filter(|need| before.allowed.contains(need)).cloned().collect(),
         );
         let app = Installed {
             name: manifest.name.clone(),
@@ -214,11 +208,21 @@ impl Store {
             publisher: manifest.publisher.clone(),
             title: manifest.title(&language).to_owned(),
             about: manifest.about(&language).to_owned(),
-            needs: manifest.needs.clone(),
+            needs,
             allowed,
         };
         self.shelf.put(app).map_err(|error| error.to_string())
     }
+}
+
+/// What `manifest` says its app may do more than draw; to reach the sites
+/// it names is one of them, `network`.
+fn needs_of(manifest: &Manifest) -> Vec<String> {
+    let mut needs = manifest.needs.clone();
+    if !manifest.network.is_empty() && !manifest.needs(NETWORK) {
+        needs.push(NETWORK.to_owned());
+    }
+    needs
 }
 
 #[cfg(test)]
@@ -291,6 +295,24 @@ mod tests {
         assert!(PathBuf::from(source.trim_start_matches("file://")).is_file());
         store.remove("counter");
         assert_eq!(store.installed(), []);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn an_app_that_names_sites_is_let_reach_them_until_the_person_says_no() {
+        let folder = std::env::temp_dir().join(format!("bek-store-net-{}", std::process::id()));
+        let mut store = Store::new(None, Shelf::open(folder.clone()), Arc::new(|| {}));
+        let manifest = Manifest::parse(
+            "name = 'weather'\nversion = '1'\nneeds = ['storage']\n\
+             network = ['https://api.example.com']",
+        )
+        .unwrap();
+        store.keep(&manifest).unwrap();
+        assert_eq!(store.find("weather").unwrap().allowed, ["storage", NETWORK]);
+        store.shelf.allow("weather", NETWORK, false).unwrap();
+        store.keep(&manifest).unwrap();
+        let kept = store.find("weather").unwrap();
+        assert_eq!((kept.needs.len(), kept.allowed.len()), (2, 1));
         let _ = std::fs::remove_dir_all(folder);
     }
 
