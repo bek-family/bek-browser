@@ -700,3 +700,51 @@ chiqarish"ning telefondagisi).
 **Qilinmaganlar:** MIUI Recents'da karta "bek-browser" nomida (vazifa
 sarlavhasini ko'rsatmaydi); ikkita ilova bir vaqtda alohida kartada
 ochilmaydi — bitta activity.
+
+## B9 — Bek Store: alohida do'kon dasturi
+
+Egasining so'rovi (2026-12-16): "browser o'rniga mobile va desktop uchun
+alohida bek-store chiqarib ber, aynan google play store, microsoft store,
+ubuntu app center va hokazolar kabi zamonaviy dizayn bilan".
+
+- **Do'konning sahifalari** — `store-app/`: Bek UI widget'lari bilan bitta
+  Bek ilovasi, kompyuterda yon menyuli, telefonda pastki menyuli: bosh sahifa
+  (almashadigan banner, javonlar), toifalar, qidiruv, ilova sahifasi (rasmlar,
+  tavsif, yangiliklar, ruxsatlar va ularni qaytarib olish, shunga o'xshashlar),
+  kutubxona (yangilanishlar, hammasini yangilash). En/uz/ru, yorug' va
+  qorong'i. Yig'ilgani `crates/browser/assets/store.wasm`da
+  (`cargo xtask store-app`).
+- **bek-sdk:** repozitoriy indeksida ilova sahifasi va do'konning old sahifasi
+  (`package::page`; `bek-app index` ularni `pages/` va `front/`dan o'qiydi,
+  har rasm SHA-256 bilan), `store` interfeysida sahifalar, rasmlar,
+  o'rnatish foizi, ruxsatlar, ochish; preview va headless testlarda soxta
+  do'kon (`--store`). Faqat qo'shildi: eski ilovalar va eski brauzerlar
+  o'zgarishsiz ishlaydi.
+- **Yadro:** `store_window.rs` (do'kon bilan ilovasi orasida), rasmlar
+  (`store/pictures.rs`: 6 oqim, keshda SHA-256 bilan), yuklanish foizi,
+  oxirgi indeks keshda — internetsiz ham do'kon ochiladi. O'rnatilgan ilova
+  kompyuter menyusiga o'z ikonkasi bilan o'zi qo'shiladi.
+- **Linux:** `crates/desk` — ilova oynasi WebKit'siz (brauzer ham undan
+  foydalanadi); `crates/bek-store` — `bek-store` dasturi, `.deb`, Flatpak,
+  `install.sh --store`. Ilovalari va ma'lumotlari brauzerniki bilan bir joyda.
+- **Android:** shu crate'dan ikkinchi APK, `io.github.bek_family.store`
+  (`cargo xtask apk --store`).
+- **Topilma:** rasmlarni ilovaning `update`i ichida ochish sekin mashinada
+  vaqt chegarasidan oshib, ilovani to'xtatardi; endi ular yadroning oqimlarida
+  ochilib, ekrandagi o'lchamiga keltirib beriladi.
+- **Egasining tanbehlari (2026-12-16, telefonda):**
+  - *30 Hz.* Har kadrda butun ekran (13 MB) protsessorda noldan chizilardi.
+    Endi `page::Drawn` faqat o'zgarganini chizadi, sahifani esa videokarta
+    saqlaydi va suradi (`crates/android/src/gpu.rs`, EGL + GLES 3): kadrga
+    2 ms chizish, 0,4 ms yuborish; siljish 14–15 dan 117 kadr/s ga chiqdi.
+  - *Kirganda eski ko'rinish.* Indeks kelmasdan o'rnatilgan ilova harfi bilan
+    ro'yxatda chiqardi. Endi ikonkali boshlanish ekrani, keyin sahifa
+    shaklidagi yuklanish bloklari.
+  - *Har tomonga siljish.* Barmoq birinchi harakatidagi yo'nalishga
+    qulflanadi (`page::Way`); konteyner faqat `overflow`i aytgan o'qda suriladi.
+  - *Oxirida to'xtamaslik.* Zich ekran uchun katta olingan rasm qutisidan
+    tashqariga "sig'magan" deb hisoblanardi; tuzatildi (bek-dom), testi bor.
+  - *Tugmalar tarqoq.* O'rnatish/Ochish, bosh ekran va O'chirish bir joyda.
+  - Saboq: dizayn 1 zichlikda emas, telefonnikida ham ko'riladi
+    (`bek-preview --density 325`), va telefonda o'zim ochib ko'rmasdan "tayyor"
+    demayman.

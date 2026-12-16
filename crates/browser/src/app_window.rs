@@ -11,6 +11,7 @@ use apphost::{AudioAsk, AudioView, PickAsk, Picked, VideoAsk};
 use std::sync::Arc;
 use std::time::Instant;
 
+use page::Change;
 use render::{Canvas, Fonts};
 
 use crate::address;
@@ -21,6 +22,8 @@ use crate::keys::{self, Command};
 use crate::language::Language;
 use crate::settings::Settings;
 use crate::store::installed::Shelf;
+use crate::store_window::StoreSide;
+pub use crate::store_window::{Place, StoreEffect};
 use crate::tabs::NORMAL_ZOOM;
 
 /// What the window says when the address it was given is a web page's.
@@ -45,9 +48,45 @@ pub struct AppWindow {
     /// How large its page is drawn, in percent.
     zoom: u16,
     waker: Waker,
+    /// The store behind the app, when it is the Store's.
+    store: Option<Box<StoreSide>>,
 }
 
+/// The Store app: `store-app/` built by `cargo xtask store-app`.
+const STORE_APP: &[u8] = include_bytes!("../assets/store.wasm");
+
 impl AppWindow {
+    /// The Bek Store, in the language the settings speak; `place` says
+    /// what it does with the apps it installs.
+    #[must_use]
+    pub fn store(place: Place, waker: Waker) -> Self {
+        let language = Settings::load().speaks();
+        let app = AppTab::carried(STORE_APP, language, Arc::clone(&waker));
+        let store = Some(Box::new(StoreSide::new(place, language, &waker)));
+        Self { app, fonts: Fonts::new(), language, zoom: NORMAL_ZOOM, waker, store }
+    }
+
+    /// Whether the window shows its app, or why it cannot, and no longer
+    /// that it is opening it: when the platform's own picture of a start
+    /// gives way to it.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.app.is_open()
+    }
+
+    /// What the store asked of the platform since it was last asked.
+    pub fn take_store_effects(&mut self) -> Vec<StoreEffect> {
+        self.store.as_mut().map(|store| store.take_effects()).unwrap_or_default()
+    }
+
+    /// The store and its app brought together, when the app is the
+    /// Store's.
+    fn follow_store(&mut self) {
+        if let Some(store) = &mut self.store {
+            store.follow(&mut self.app);
+        }
+    }
+
     /// The app `target` names opened — an installed app's name, or an
     /// app's address — its window's words in the language the settings
     /// speak. `waker` wakes the platform's window from another thread: the
@@ -63,7 +102,14 @@ impl AppWindow {
         let Some(name) = desktop::installed_name(target) else {
             let uri = address::resolve(target, Path::exists).unwrap_or_default();
             let app = AppTab::open(&uri, told);
-            return Self { app, fonts: Fonts::new(), language, zoom: NORMAL_ZOOM, waker };
+            return Self {
+                app,
+                fonts: Fonts::new(),
+                language,
+                zoom: NORMAL_ZOOM,
+                waker,
+                store: None,
+            };
         };
         let app = if let (Some(kept), Some(source)) = (shelf.find(name), shelf.source(name)) {
             AppTab::allowed(&source, Some(kept.allowed.clone()), told)
@@ -71,7 +117,7 @@ impl AppWindow {
             let why = language.text(NOT_INSTALLED).replace("{name}", name);
             AppTab::failed(target, &why, told)
         };
-        Self { app, fonts: Fonts::new(), language, zoom: NORMAL_ZOOM, waker }
+        Self { app, fonts: Fonts::new(), language, zoom: NORMAL_ZOOM, waker, store: None }
     }
 
     /// The app's title, once its manifest is read.
@@ -81,9 +127,18 @@ impl AppWindow {
     }
 
     /// The window's page drawn over the whole of `canvas`, `scale` of its
-    /// pixels a pixel of the window's.
-    pub fn draw(&mut self, canvas: &mut Canvas, dark: bool, scale: f32) {
-        self.app.draw(canvas, &mut self.fonts, (dark, self.language), (scale, self.zoom));
+    /// pixels a pixel of the window's: what that changed on it.
+    pub fn draw(&mut self, canvas: &mut Canvas, dark: bool, scale: f32) -> Change {
+        self.app.draw(canvas, &mut self.fonts, (dark, self.language), (scale, self.zoom))
+    }
+
+    /// The window's page kept by the platform as it is drawn, in the
+    /// screen's own memory, which each [`AppWindow::draw`] then changes as
+    /// it says.
+    #[must_use]
+    pub fn kept_elsewhere(mut self) -> Self {
+        self.app.keep_elsewhere();
+        self
     }
 
     /// What the menu of the app's text field in focus may offer; none,
@@ -113,6 +168,7 @@ impl AppWindow {
     /// the browser to.
     pub fn input(&mut self, input: AppInput) -> Vec<String> {
         self.app.input(input, &mut self.fonts);
+        self.follow_store();
         self.app.take_open_request().into_iter().collect()
     }
 
@@ -122,6 +178,7 @@ impl AppWindow {
         if !self.app.poll() {
             self.app.tick(Instant::now());
         }
+        self.follow_store();
         if self.app.is_page() {
             let uri = self.app.uri().to_owned();
             let why = self.language.text(NOT_AN_APP).replace("{address}", &uri);
@@ -182,7 +239,9 @@ impl AppWindow {
 
     /// The app's Back, as the phone's: whether its page took it.
     pub fn back(&mut self) -> bool {
-        self.app.back()
+        let taken = self.app.back();
+        self.follow_store();
+        taken
     }
 
     /// `key` with `modifiers`, if it is one of the window's shortcuts: the
@@ -192,7 +251,13 @@ impl AppWindow {
             Some(Command::Back) => {
                 self.app.back();
             }
-            Some(Command::Reload) => self.app = self.app.reloaded(),
+            Some(Command::Reload) => match &mut self.store {
+                Some(store) => {
+                    store.refresh();
+                    self.follow_store();
+                }
+                None => self.app = self.app.reloaded(),
+            },
             Some(Command::CloseTab) => return Shortcut::Close,
             Some(command @ (Command::ZoomIn | Command::ZoomOut)) => {
                 self.zoom = crate::window::next_zoom(self.zoom, command == Command::ZoomIn);

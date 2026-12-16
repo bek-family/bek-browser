@@ -3,4 +3,5 @@
     <string name="downloading">Загрузка: %1$s</string>
     <string name="cannot_download">Этот файл нельзя скачать</string>
     <string name="cannot_pin">Этот телефон не может добавлять значки на главный экран</string>
+    <string name="cannot_browse">На этом телефоне нет браузера</string>
 </resources>

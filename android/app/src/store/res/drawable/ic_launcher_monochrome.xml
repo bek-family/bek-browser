@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bag in one colour, for a themed icon: its letter cut out of it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <group
+        android:pivotX="64"
+        android:pivotY="64"
+        android:scaleX="0.68"
+        android:scaleY="0.68">
+        <path
+            android:pathData="M48,46v-4a16,16 0,0 1,32 0v4"
+            android:strokeWidth="7"
+            android:strokeColor="#FFFFFF" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M39.6,46h48.8a7,7 0,0 1,7 6.4l3,38.6a10,10 0,0 1,-10 10.8H39.6a10,10 0,0 1,-10 -10.8l3,-38.6a7,7 0,0 1,7 -6.4zM53.5,58a3.5,3.5 0,0 0,-3.5 3.5v18a15,15 0,1 0,7 -9.2v-8.8a3.5,3.5 0,0 0,-3.5 -3.5zM65,74.5a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z" />
+    </group>
+</vector>

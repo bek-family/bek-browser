@@ -1,0 +1,17 @@
+about = "In the dark, in Russian: nothing installed yet"
+store = "tests/store"
+locale = "ru-RU"
+dark = true
+size = "402x874"
+
+[[step]]
+wait = 100
+
+[[step]]
+shot = "home-dark"
+
+[[step]]
+tap = "Библиотека"
+
+[[step]]
+see = "Приложений пока нет"

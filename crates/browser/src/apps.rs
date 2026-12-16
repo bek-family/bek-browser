@@ -12,14 +12,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use apphost::{App, Manifest};
+use apphost::{App, Manifest, StoreAsk, StoreShown, StoreView};
 pub use apphost::{AudioAsk, AudioView, MAX_PICKED, PickAsk, Picked, VideoAsk, copy_into};
-use page::Viewport;
-use render::{Canvas, Color, Fonts, Rect};
+use page::{Change, Viewport};
+use render::{Bitmap, Canvas, Color, Fonts, Rect};
 
-pub(crate) use self::desk::{NETWORK, home, xdg};
+pub(crate) use self::desk::{NETWORK, home, write_whole, xdg};
 pub use self::desk::{cache_folder, data_folder, keep_files_in, locale, shared_file, speak};
 pub use self::input::{AppInput, FIELD_MENU, FieldKind};
 use self::load::Loaded;
@@ -37,6 +37,13 @@ const DARK_GROUND: Color = Color::rgb(0x0E_0E_12);
 
 /// What a tab says when the app its address names is not installed.
 pub(crate) const NOT_INSTALLED: &str = "{name} is not installed";
+
+/// What the store's window shows until its page comes, how long the line
+/// on it takes to cross it, and how often it moves.
+const OPENING: &str = include_str!("../ui/opening.html");
+const OPENING_STYLE: &str = include_str!("../ui/opening.css");
+const CROSSING: f32 = 1.1;
+const STEP: Duration = Duration::from_millis(33);
 
 const STATUS: &str = include_str!("../ui/app-status.html");
 const STATUS_STYLE: &str = include_str!("../ui/app-status.css");
@@ -66,6 +73,8 @@ pub struct AppTab {
     /// flicked, moving on.
     drag: page::Drag,
     flick: page::Flick,
+    /// What its page drew last, to draw only what changes.
+    drawn: page::Drawn,
     pressed: Option<input::Press>,
     /// The text field in focus: its caret, what is selected in it; what a
     /// person copied or cut from it, for the clipboard; when its caret
@@ -86,6 +95,17 @@ pub struct AppTab {
     data: Option<PathBuf>,
     /// What it was last told plays.
     heard: AudioView,
+    /// A part of the program itself (the Store app), which takes the whole
+    /// width and speaks the language the settings say.
+    own: Option<Own>,
+}
+
+/// An app the program carries in itself.
+#[derive(Clone, Copy)]
+struct Own {
+    component: &'static [u8],
+    language: Language,
+    since: Instant,
 }
 
 /// A private window's apps' data: a folder of its own, removed when the
@@ -176,6 +196,7 @@ impl AppTab {
             title: None,
             drag: page::Drag::default(),
             flick: page::Flick::default(),
+            drawn: page::Drawn::default(),
             pressed: None,
             editor: page::Editor::new(Instant::now()),
             field_copied: None,
@@ -188,6 +209,7 @@ impl AppTab {
             allowed,
             data: None,
             heard: AudioView::default(),
+            own: None,
         }
     }
 
@@ -197,6 +219,49 @@ impl AppTab {
     pub fn kept_in(mut self, folder: Option<&Path>) -> Self {
         self.data = folder.map(Path::to_path_buf);
         self
+    }
+
+    /// The app `component`, which the program carries in itself, its page
+    /// as wide as the window, speaking `language`.
+    #[must_use]
+    pub fn carried(component: &'static [u8], language: Language, waker: Waker) -> Self {
+        let coming = load::carried(component, Arc::clone(&waker));
+        let own = Some(Own { component, language, since: Instant::now() });
+        Self { own, ..Self::open_with("bek:store", coming, None, waker) }
+    }
+
+    /// The store as it is now, for the Store app to show: whether it runs
+    /// yet to be shown it.
+    pub fn set_store(&mut self, view: StoreView) -> bool {
+        let State::Running(app) = &mut self.state else {
+            return false;
+        };
+        app.set_store(view);
+        app.refresh();
+        true
+    }
+
+    /// What the Store app asked of the store since it was last asked.
+    pub fn take_store_asks(&mut self) -> Vec<StoreAsk> {
+        match &mut self.state {
+            State::Running(app) => app.take_store_asks(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// A picture of the repository's the Store app asked for; none when it
+    /// did not come.
+    pub fn give_store_picture(&mut self, asked: &StoreShown, picture: Option<Bitmap>) {
+        if let State::Running(app) = &mut self.state {
+            app.give_store_picture(asked, picture);
+        }
+    }
+
+    /// The repository's pictures that did not come asked for again.
+    pub fn retry_store_pictures(&mut self) {
+        if let State::Running(app) = &mut self.state {
+            app.retry_store_pictures();
+        }
     }
 
     /// A tab that cannot show the app at `uri`, saying `why`.
@@ -236,6 +301,8 @@ impl AppTab {
     /// for, a fetch answered): whether its page changed.
     pub fn tick(&mut self, now: Instant) -> bool {
         if !matches!(self.state, State::Running(_)) {
+            // The line of the window opening moves.
+            self.redraw |= self.own.is_some();
             return false;
         }
         // The caret blinks: drawn again, and woken for its next blink — a
@@ -263,8 +330,16 @@ impl AppTab {
                 let flick = self.flick.next_frame();
                 app.next_frame().into_iter().chain(self.blink_at).chain(flick).min()
             }
+            State::Loading(_) if self.own.is_some() => Some(Instant::now() + STEP),
             _ => None,
         }
+    }
+
+    /// The tab's page kept by the platform as it is drawn, in the screen's
+    /// own memory: what moves on it is moved there, as each
+    /// [`AppTab::draw`] says.
+    pub fn keep_elsewhere(&mut self) {
+        self.drawn = page::Drawn::kept_elsewhere();
     }
 
     /// The tab drawn over the whole of `canvas`, `device` of its pixels a
@@ -277,31 +352,44 @@ impl AppTab {
         fonts: &mut Fonts,
         (dark, language): (bool, Language),
         (device, zoom): (f32, u16),
-    ) {
+    ) -> Change {
         if dark != self.dark {
             self.dark = dark;
             self.theme_changed();
         }
         self.device = device;
-        canvas.clear(if dark { DARK_GROUND } else { LIGHT_GROUND });
+        let ground = if dark { DARK_GROUND } else { LIGHT_GROUND };
         let scale = device * f32::from(zoom) / 100.0;
         let (width, height) = (canvas.width() as f32, canvas.height() as f32);
-        let column = (COLUMN * scale).min(width);
+        let column = if self.own.is_some() { width } else { (COLUMN * scale).min(width) };
         let rect = Rect::new(((width - column) / 2.0).floor(), 0.0, column, height);
         self.viewport = Viewport { scale, ..Viewport::new(rect, dark) };
         match &mut self.state {
             State::Running(app) => {
+                if self.own.is_some() {
+                    app.set_store_density(scale);
+                }
                 let (document, images) = app.page();
                 let now = Instant::now();
                 let parts = (canvas, fonts, images);
-                page::draw_editing(document, self.viewport, parts, &mut self.editor, now);
+                let editor = Some((&mut self.editor, now));
+                let change = self.drawn.draw(document, self.viewport, parts, editor, ground);
                 self.blink_at = self.editor.next_blink(now);
+                return change;
+            }
+            State::Loading(_) if let Some(own) = self.own => {
+                draw_opening(canvas, fonts, (dark, scale), own.since.elapsed());
             }
             State::Loading(_) | State::Page => {
+                canvas.clear(ground);
                 draw_status(canvas, fonts, (dark, device, language), None);
             }
-            State::Failed(why) => draw_status(canvas, fonts, (dark, device, language), Some(why)),
+            State::Failed(why) => {
+                canvas.clear(ground);
+                draw_status(canvas, fonts, (dark, device, language), Some(why));
+            }
         }
+        Change::whole(canvas)
     }
 
     /// The page a finger flicked moved on to `now`, stopped at its end.
@@ -327,6 +415,13 @@ impl AppTab {
     /// Whether the page changed since it was last asked.
     pub fn take_redraw(&mut self) -> bool {
         std::mem::take(&mut self.redraw)
+    }
+
+    /// Whether what it shows is the app's own, or why it cannot be shown,
+    /// and no longer that it is opening.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        !matches!(self.state, State::Loading(_))
     }
 
     /// The app's title, once its manifest is read.
@@ -365,6 +460,9 @@ impl AppTab {
     /// The app started again from its component, its store kept.
     #[must_use]
     pub fn reloaded(&self) -> Self {
+        if let Some(own) = self.own {
+            return Self::carried(own.component, own.language, Arc::clone(&self.waker));
+        }
         Self::allowed(&self.uri, self.allowed.clone(), Arc::clone(&self.waker))
             .kept_in(self.data.as_deref())
     }
@@ -470,7 +568,7 @@ impl AppTab {
 
     fn start(&mut self, bytes: &[u8]) -> Result<App, String> {
         let manifest = Manifest::of_component(bytes).ok();
-        let (locale, language) = locale();
+        let (locale, language) = self.locale();
         self.title = manifest.as_ref().map(|manifest| manifest.title(&language).to_owned());
         self.name = manifest.as_ref().map(|manifest| manifest.name.clone());
         let waker = Arc::clone(&self.waker);
@@ -482,6 +580,15 @@ impl AppTab {
         }
         let engine = engine()?;
         App::start(&engine, bytes, setup).map_err(|error| error.to_string())
+    }
+
+    /// The language and region the app is told, and its language: the
+    /// desktop's, or, for one the program carries, the settings'.
+    fn locale(&self) -> (String, String) {
+        match self.own {
+            Some(own) => (own.language.code().to_owned(), own.language.code().to_owned()),
+            None => locale(),
+        }
     }
 
     /// The app updated: what it logged said, what it asked done; a trap
@@ -503,11 +610,31 @@ impl AppTab {
     /// The app told of the desktop's new theme.
     fn theme_changed(&mut self) {
         if let State::Running(app) = &mut self.state {
-            let (_, language) = locale();
+            let language =
+                self.own.map_or_else(|| locale().1, |own| own.language.code().to_owned());
             app.set_system(desk::system(self.dark, &language));
             app.refresh();
             self.update();
         }
+    }
+}
+
+/// The store's window until its page comes, `waited` so far.
+fn draw_opening(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    (dark, scale): (bool, f32),
+    waited: Duration,
+) {
+    let Ok(mut view) = View::new(OPENING, OPENING_STYLE, Language::English) else {
+        return;
+    };
+    // From before the line's start to past its end, again and again.
+    let part = (waited.as_secs_f32() / CROSSING).fract() * 140.0 - 40.0;
+    let moved = format!("left: {part:.1}%");
+    let placed = view.find("part").map(|line| view.document.set_attribute(line, "style", &moved));
+    if placed.is_ok() {
+        view.draw(canvas, fonts, dark, scale);
     }
 }
 
@@ -539,8 +666,6 @@ fn draw_status(
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
-
     use super::*;
 
     #[test]

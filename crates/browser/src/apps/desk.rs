@@ -3,7 +3,9 @@
 //! A desktop has no phone's calls, messages or camera: those an app asks
 //! for find nothing.
 
-use std::path::PathBuf;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use apphost::{AlarmState, Cameras, Context, Manifest, Network, Setup, System};
@@ -84,11 +86,25 @@ pub fn shared_file(path: &str) -> PathBuf {
 fn shared_folder() -> PathBuf {
     let shared = data_folder().join("shared");
     for folder in apphost::SHARED_FOLDERS {
-        if let Err(error) = std::fs::create_dir_all(shared.join(folder)) {
+        if let Err(error) = fs::create_dir_all(shared.join(folder)) {
             eprintln!("bek-browser: {}: {error}", shared.display());
         }
     }
     shared
+}
+
+/// `bytes` written to `file`, its folder made: whole or not at all.
+///
+/// # Errors
+///
+/// When it cannot be written.
+pub fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let part = file.with_extension("part");
+    fs::write(&part, bytes)?;
+    fs::rename(part, file)
 }
 
 /// The desktop's settings, as a phone's Settings app reads them.

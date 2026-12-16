@@ -2,7 +2,8 @@
 <!-- The browser is one native library (libbek_browser.so, crates/android)
      behind BrowserActivity, a GameActivity: its input connection carries
      the phone's own keyboard's text, where NativeActivity's has only key
-     events. -->
+     events. The store is the same program in a package of its own (the
+     `store` flavor in build.gradle.kts), which begins on the store's page. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Apps and the store come over the network. -->
@@ -17,8 +18,8 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="bek-browser"
-        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+        android:label="${label}"
+        android:theme="@style/Theme.Bek">
 
         <!-- configChanges: every change there is, since the native side
              handles them all (it lays out and draws again, and reads the

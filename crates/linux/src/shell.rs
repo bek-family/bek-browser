@@ -13,12 +13,13 @@ use browser::input::Cursor;
 use browser::tabs::TabId;
 use browser::window_buttons::WindowButton;
 use browser::{Effect, Event, Way, Window};
+use desk::{copying, media, picker, program};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use webkit::prelude::*;
 
 use crate::questions::Question;
-use crate::{apps, copying, media, pages, picker, popup, questions, settings, shot};
+use crate::{apps, pages, popup, questions, settings, shot};
 
 /// The core window and the widgets that show it.
 pub struct Shell {
@@ -224,7 +225,7 @@ impl Shell {
             Effect::ClearSiteData => settings::clear_site_data(),
             Effect::MakeDefault => make_default(),
             Effect::Window(button) => self.window_button(button),
-            Effect::LaunchApp(target) => crate::launch(&["--app", &target]),
+            Effect::LaunchApp(target) => program::launch(&["--app", &target]),
             Effect::Pick { tab, ask } => self.pick(tab, ask),
             Effect::Cursor(cursor) => self.bar.set_cursor_from_name(Some(cursor_name(cursor))),
             other => self.carry_out_media(other),

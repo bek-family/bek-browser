@@ -18,6 +18,8 @@ use gst::prelude::*;
 use gst_video::prelude::*;
 use gtk::glib;
 
+use crate::program::complain;
+
 /// Who asked: a window's number, and its tab's.
 pub type Owner = (u64, u64);
 
@@ -74,7 +76,7 @@ fn ready() -> bool {
     *READY.get_or_init(|| match gst::init() {
         Ok(()) => true,
         Err(error) => {
-            eprintln!("bek-browser: GStreamer: {error}");
+            complain(format_args!("GStreamer: {error}"));
             false
         }
     })
@@ -250,7 +252,8 @@ fn playbin(
             let ended = match message.view() {
                 gst::MessageView::Eos(_) => true,
                 gst::MessageView::Error(error) => {
-                    eprintln!("bek-browser: {}: {}", file_name(message.src()), error.error());
+                    let source = file_name(message.src());
+                    complain(format_args!("{source}: {}", error.error()));
                     true
                 }
                 _ => false,

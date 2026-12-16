@@ -156,7 +156,9 @@ cargo xtask apk [--install]                          # target/apk/bek-browser.ap
 
 `cargo xtask deb` builds for release and packs a Debian package that
 depends on the packages of the libraries the browser links, as this
-machine's `dpkg` knows them (GTK 4.20 and WebKitGTK 2.50 at least).
+machine's `dpkg` knows them (GTK 4.20 and WebKitGTK 2.50 at least). With
+`--store`, it packs the store instead; so do `cargo xtask flatpak` and
+`./install.sh`, and `cargo xtask try` drives it.
 `cargo xtask flatpak` vendors the crates into `target/flatpak` and builds
 `packaging/flatpak` offline with flatpak-builder on GNOME's runtime 50;
 it needs `flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50
@@ -196,9 +198,11 @@ on the desktop.
 | `crates/browser` | The browser's logic, apart from any window: tabs, the bar, the field, keys, addresses, the store, history, settings |
 | `crates/browser/ui` | Its own pages' markup and CSS; `words/` their Uzbek and Russian |
 | `crates/linux` | The window on Linux: GTK 4, WebKitGTK |
+| `crates/desk` | What shows a Bek app in a GTK window, the web apart: for `crates/linux`'s tabs and for windows of one app |
 | `crates/android` | The window on Android: GameActivity, the phone's keyboard, WebView |
 | `android` | The Android app's Gradle project and its Java side |
 | `crates/bek-browser` | The program |
+| `crates/bek-store` | Bek Store: the store in a window of its own, with no web engine |
 | `xtask` | `check`, `run`, `shot`, `try`, `deb`, `flatpak`, `apk` |
 | `packaging` | The desktop entry, the icon, the metainfo; `flatpak/` the Flatpak's manifest |
 | `tests/pages` | Local pages the shots open |

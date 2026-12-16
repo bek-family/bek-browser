@@ -46,7 +46,9 @@ dependencies = [
  "android_logger",
  "bek-render",
  "browser",
+ "glow",
  "jni 0.21.1",
+ "khronos-egl",
  "log",
  "ndk",
 ]
@@ -185,7 +187,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 [[package]]
 name = "bek-apphost"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7#2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7"
+source = "git+https://github.com/bek-family/bek-sdk?rev=2b9fb783abddb86a93169bac7ecfe799684b3604#2b9fb783abddb86a93169bac7ecfe799684b3604"
 dependencies = [
  "bek-package",
  "bek-page",
@@ -209,7 +211,7 @@ dependencies = [
 [[package]]
 name = "bek-dom"
 version = "1.1.0-beta.1"
-source = "git+https://github.com/bek-family/bek-host?rev=1afbfdc1bbcc86b14d2ce29d2421d961e96692a0#1afbfdc1bbcc86b14d2ce29d2421d961e96692a0"
+source = "git+https://github.com/bek-family/bek-host?rev=53eae7e10cdfde44a60dbb4f6cac5434e507d4b6#53eae7e10cdfde44a60dbb4f6cac5434e507d4b6"
 dependencies = [
  "taffy",
 ]
@@ -217,7 +219,7 @@ dependencies = [
 [[package]]
 name = "bek-manifest"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-host?rev=1afbfdc1bbcc86b14d2ce29d2421d961e96692a0#1afbfdc1bbcc86b14d2ce29d2421d961e96692a0"
+source = "git+https://github.com/bek-family/bek-host?rev=53eae7e10cdfde44a60dbb4f6cac5434e507d4b6#53eae7e10cdfde44a60dbb4f6cac5434e507d4b6"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -228,7 +230,7 @@ dependencies = [
 [[package]]
 name = "bek-package"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7#2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7"
+source = "git+https://github.com/bek-family/bek-sdk?rev=2b9fb783abddb86a93169bac7ecfe799684b3604#2b9fb783abddb86a93169bac7ecfe799684b3604"
 dependencies = [
  "bek-manifest",
  "ed25519-dalek",
@@ -241,7 +243,7 @@ dependencies = [
 [[package]]
 name = "bek-page"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7#2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7"
+source = "git+https://github.com/bek-family/bek-sdk?rev=2b9fb783abddb86a93169bac7ecfe799684b3604#2b9fb783abddb86a93169bac7ecfe799684b3604"
 dependencies = [
  "bek-dom",
  "bek-render",
@@ -250,11 +252,20 @@ dependencies = [
 [[package]]
 name = "bek-render"
 version = "0.1.0"
-source = "git+https://github.com/bek-family/bek-sdk?rev=2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7#2cd6d8e772c6dbb25b56b6ac8d1a66706f599ab7"
+source = "git+https://github.com/bek-family/bek-sdk?rev=2b9fb783abddb86a93169bac7ecfe799684b3604#2b9fb783abddb86a93169bac7ecfe799684b3604"
 dependencies = [
  "cosmic-text",
  "swash",
  "tiny-skia",
+]
+
+[[package]]
+name = "bek-store"
+version = "0.1.0"
+dependencies = [
+ "browser",
+ "desk",
+ "gtk4",
 ]
 
 [[package]]
@@ -739,6 +750,20 @@ checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
 dependencies = [
  "const-oid",
  "zeroize",
+]
+
+[[package]]
+name = "desk"
+version = "0.1.1"
+dependencies = [
+ "bek-render",
+ "browser",
+ "glib-unix",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+ "gtk4",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1309,6 +1334,18 @@ dependencies = [
  "glib-sys",
  "libc",
  "system-deps 9.0.1",
+]
+
+[[package]]
+name = "glow"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c5e5ea60d70410161c8bf5da3fdfeaa1c72ed2c15f8bbb9d19fe3a4fad085f08"
+dependencies = [
+ "js-sys",
+ "slotmap",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -1969,6 +2006,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "js-sys"
+version = "0.3.107"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+dependencies = [
+ "cfg-if",
+ "futures-util",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "khronos-egl"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76"
+dependencies = [
+ "libc",
+ "pkg-config",
+]
+
+[[package]]
 name = "kstring"
 version = "2.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2022,10 +2080,7 @@ version = "0.1.1"
 dependencies = [
  "bek-render",
  "browser",
- "glib-unix",
- "gstreamer",
- "gstreamer-app",
- "gstreamer-video",
+ "desk",
  "gtk4",
  "thiserror 2.0.21",
  "webkit6",
@@ -3392,6 +3447,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
+name = "wasm-bindgen"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
+dependencies = [
+ "cfg-if",
+ "rustversion",
+ "wasm-bindgen-macro",
+ "wasm-bindgen-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-macro"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
+dependencies = [
+ "quote",
+ "wasm-bindgen-macro-support",
+]
+
+[[package]]
+name = "wasm-bindgen-macro-support"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
+dependencies = [
+ "bumpalo",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "wasm-bindgen-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-shared"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
+dependencies = [
+ "unicode-ident",
+]
+
+[[package]]
 name = "wasm-encoder"
 version = "0.254.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3706,6 +3805,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ef140f1b49946586078353a453a1d28ba90adfc54dde75710bc1931de204d68"
 dependencies = [
  "leb128",
+]
+
+[[package]]
+name = "web-sys"
+version = "0.3.107"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -9,18 +9,23 @@
 //!   every desktop), its window saved as a PNG once the pages have loaded.
 //! - `cargo xtask try [--theme T] [--open a,b] step…`: the browser driven
 //!   under Xvfb with xdotool's clicks and keys, its window saved between
-//!   the steps (`drive.rs` lists them).
-//! - `cargo xtask deb`: the browser built for release and packed as a
-//!   Debian package in `target/deb`.
-//! - `cargo xtask flatpak`: the browser built as a Flatpak, offline, and
-//!   bundled in `target/flatpak`.
-//! - `cargo xtask apk [--install]`: the browser built for Android as an
-//!   APK in `target/apk`; installed on the phone adb sees and started.
+//!   the steps (`drive.rs` lists them); `--store` drives the store.
+//! - `cargo xtask store-app`: the store's app (`store-app/`) built with
+//!   bek-app (`BEK_APP`, else the one on the path) and put where the core
+//!   carries it from.
+//! - `cargo xtask deb [--store]`: the browser, or the store apart from it,
+//!   built for release and packed as a Debian package in `target/deb`.
+//! - `cargo xtask flatpak [--store]`: the browser, or the store, built as a
+//!   Flatpak, offline, and bundled in `target/flatpak`.
+//! - `cargo xtask apk [--store] [--install]`: the browser, or the store,
+//!   built for Android as an APK in `target/apk`; installed on the phone adb
+//!   sees and started.
 
 mod apk;
 mod deb;
 mod drive;
 mod flatpak;
+mod product;
 mod serve;
 
 use std::error::Error;
@@ -46,12 +51,12 @@ fn main() -> ExitCode {
             Some("check") => check(),
             Some("run") => run(&arguments[1..]),
             Some("shot") => shot(&arguments[1..]),
-            Some("try") => cargo(&["build", "-q", "-p", "bek-browser"])
-                .and_then(|()| drive::run(&arguments[1..])),
-            Some("deb") => deb::run(),
-            Some("flatpak") => flatpak::run(),
+            Some("try") => drive::run(&arguments[1..]),
+            Some("store-app") => store_app(),
+            Some("deb") => deb::run(&arguments[1..]),
+            Some("flatpak") => flatpak::run(&arguments[1..]),
             Some("apk") => apk::run(&arguments[1..]),
-            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | deb | flatpak | apk [--install]"
+            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | store-app | deb [--store] | flatpak [--store] | apk [--store] [--install]"
                 .into()),
         };
     match result {
@@ -67,6 +72,21 @@ fn check() -> Result {
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&["clippy", "--workspace", "--all-targets", "-q", "--", "-D", "warnings"])?;
     cargo(&["test", "--workspace", "-q"])
+}
+
+/// The store's app built, and put in the core's `assets`.
+fn store_app() -> Result {
+    let folder = root().join("store-app");
+    let bek_app = std::env::var_os("BEK_APP").unwrap_or_else(|| "bek-app".into());
+    let status = Command::new(&bek_app).arg("build").current_dir(&folder).status();
+    let status = status
+        .map_err(|error| format!("bek-app: {error} (cargo install it: store-app/README.md)"))?;
+    if !status.success() {
+        return Err(format!("bek-app build: {status}").into());
+    }
+    let built = folder.join("target/bek/bek-store.wasm");
+    std::fs::copy(&built, root().join("crates/browser/assets/store.wasm"))?;
+    Ok(())
 }
 
 fn run(arguments: &[String]) -> Result {

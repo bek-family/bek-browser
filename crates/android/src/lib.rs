@@ -5,7 +5,9 @@
 //! through the activity's Java side (`android/` in the repository) where
 //! only Java can: the clipboard, the system's language and theme, its
 //! media player, its file pickers and its WebView, which shows the web's
-//! pages.
+//! pages. The store's program (`cargo xtask apk --store`) is the same
+//! library in a package of its own, which begins on the store's page
+//! (`shell/own.rs`).
 //!
 //! On the desktop it builds to nothing but what its tests try.
 
@@ -13,11 +15,15 @@
 
 mod frame;
 mod layout;
+mod pace;
 mod picks;
+mod timing;
 mod touch;
 mod typing;
 mod web;
 
+#[cfg(target_os = "android")]
+mod gpu;
 #[cfg(target_os = "android")]
 mod java;
 #[cfg(target_os = "android")]

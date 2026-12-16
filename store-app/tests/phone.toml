@@ -1,0 +1,59 @@
+about = "On a phone: the library's updates, a search, the kinds, a screenshot"
+store = "tests/store"
+installed = ["notes=0.0.9", "weather"]
+locale = "uz-UZ"
+size = "402x874"
+
+[[step]]
+wait = 100
+
+[[step]]
+tap = "Kutubxona"
+
+[[step]]
+see = "Yangilanishlar"
+
+[[step]]
+wait = 100
+
+[[step]]
+shot = "library-phone"
+
+[[step]]
+tap = "Hammasini yangilash"
+
+[[step]]
+wait = 100
+
+[[step]]
+see = "Barcha ilovalar yangi"
+
+[[step]]
+tap = "Ilovalarni qidirish"
+
+[[step]]
+type = "ob-ha"
+
+[[step]]
+see = "1 ta ilova topildi"
+
+[[step]]
+tap = "Tozalash"
+
+[[step]]
+tap = "Ilovalar"
+
+[[step]]
+tap = "Aloqa"
+
+[[step]]
+see = "Bek telefoni uchun"
+
+[[step]]
+tap = "Telefon"
+
+[[step]]
+wait = 100
+
+[[step]]
+shot = "app-phone"

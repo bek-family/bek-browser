@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Bek Store
+Name[uz]=Bek doʻkoni
+Name[ru]=Магазин Bek
+GenericName=App Store
+GenericName[uz]=Ilovalar doʻkoni
+GenericName[ru]=Магазин приложений
+Comment=Find, install and update Bek apps
+Comment[uz]=Bek ilovalarini toping, oʻrnating va yangilang
+Comment[ru]=Находите, устанавливайте и обновляйте приложения Bek
+Keywords=apps;store;install;update;wasm;bek;
+Keywords[uz]=ilovalar;doʻkon;oʻrnatish;yangilash;
+Keywords[ru]=приложения;магазин;установка;обновление;
+Icon=io.github.bek_family.Store
+Exec=bek-store
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.bek_family.Store
+Categories=System;PackageManager;GTK;

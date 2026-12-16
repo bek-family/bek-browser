@@ -1,8 +1,9 @@
 //! The browser's loop on Android: the activity's events — its window, a
 //! finger, the keyboard, the system's changes — handed to the core; the
 //! core's effects carried out (`effects.rs`); and the screen and the
-//! keyboard made to follow the core — or the app shown alone, opened from
-//! its icon on the home screen (`own.rs`).
+//! keyboard made to follow the core — or the page shown alone: an app
+//! opened from its icon on the home screen, or, in the store's program,
+//! the store (`own.rs`).
 
 mod effects;
 mod own;
@@ -26,12 +27,14 @@ use crate::keyboard::{Field, Keyboard};
 use crate::keys::{self, Pressed};
 use crate::layout::{Insets, Part};
 use crate::media::Media;
+use crate::pace::Pace;
 use crate::picks::Kind;
 use crate::screen::Screen;
+use crate::timing;
 use crate::touch::{Finger, LongPress, Motion, Scene};
 use crate::web::Webs;
 
-use self::own::{OWN, Own};
+use self::own::{Home, OWN, Own};
 
 /// How long the screen's foot is measured again after the keyboard came
 /// or went: it slides, and the system says where it ends.
@@ -134,8 +137,15 @@ pub struct Shell {
     menu: Option<MenuFor>,
     /// The print of the popup shown over a web page, while one is.
     layer: Option<u64>,
-    /// The app shown alone in place of the browser, opened from its icon.
+    /// What the program is, and begins on: the browser, or the store.
+    home: Home,
+    /// The page shown alone in place of the browser: an app opened from
+    /// its icon, or the store.
     own: Option<Own>,
+    /// An app no longer shown whose song plays on.
+    singing: Option<Own>,
+    /// How fast the frames come.
+    pace: Pace,
     life: Life,
     /// Events effects gave, sent after the one that gave them.
     queue: VecDeque<Event>,
@@ -151,6 +161,9 @@ enum MenuFor {
 /// Where the browser is in its life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Life {
+    /// Nothing drawn yet but that it opens: the system's picture of the
+    /// start is still over the window.
+    Opening,
     Running,
     /// The activity destroyed: the loop ends.
     Done,
@@ -159,7 +172,9 @@ enum Life {
 /// The browser run until the activity is destroyed.
 pub fn run(app: &AndroidApp) {
     let config = android_logger::Config::default().with_max_level(log::LevelFilter::Info);
-    android_logger::init_once(config.with_tag("bek-browser"));
+    // The rasterizer warns of each empty shape it skips, at every frame.
+    let filter = android_logger::FilterBuilder::new().parse("info,tiny_skia=off").build();
+    android_logger::init_once(config.with_tag("bek-browser").with_filter(filter));
     // Nothing reads stderr on Android: a panic not logged is a silent close.
     std::panic::set_hook(Box::new(|info| log::error!("{info}")));
     let Some(mut shell) = Shell::new(app.clone()) else {
@@ -177,24 +192,36 @@ pub fn run(app: &AndroidApp) {
     }
 }
 
+/// The browser's core, as `home` needs it: whole for the browser; for the
+/// store, which shows no browser, one that keeps and fetches nothing.
+fn core_of(home: &Home, app: &AndroidApp) -> Result<Window, browser::view::Error> {
+    if !matches!(home, Home::Browser) {
+        return Window::with_files(&[], |_| false);
+    }
+    let mut core = Window::new(&[], false)?;
+    core.set_phone();
+    let waker = app.create_waker();
+    core.set_waker(Arc::new(move || waker.wake()));
+    Ok(core)
+}
+
 impl Shell {
     fn new(app: AndroidApp) -> Option<Self> {
         let java = Java::new(&app)?;
+        java.draw_first();
         browser::apps::keep_files_in(app.internal_data_path()?);
         if let Some(locale) = java.locale() {
             browser::apps::speak(&locale);
         }
-        let mut core = Window::new(&[], false).map_err(|error| log::error!("{error}")).ok()?;
-        core.set_phone();
-        let waker = app.create_waker();
-        core.set_waker(Arc::new(move || waker.wake()));
+        let home = Home::of(java.package().as_deref());
+        let core = core_of(&home, &app).map_err(|error| log::error!("{error}")).ok()?;
         let scale = java.density().unwrap_or(1.0);
         let keyboard = Keyboard::new(app.clone());
         Some(Self {
             app,
             java,
             core,
-            screen: Screen::default(),
+            screen: Screen::new(),
             finger: Finger::default(),
             keyboard,
             native: HashSet::new(),
@@ -211,22 +238,28 @@ impl Shell {
             webs: Webs::default(),
             menu: None,
             layer: None,
+            home,
             own: None,
-            life: Life::Running,
+            singing: None,
+            pace: Pace::default(),
+            life: Life::Opening,
             queue: VecDeque::new(),
         })
     }
 
     /// The window with no buttons of its own, its tabs opened; the start
-    /// page left without the keyboard, which would cover half of it.
+    /// page left without the keyboard, which would cover half of it. The
+    /// store's program has no tabs to open: `launched` shows its page.
     fn start(&mut self) {
-        self.send(Event::WindowButtons(WindowButtons::parse("")));
-        let effects = self.core.start();
-        for effect in effects {
-            self.carry_out(effect);
-        }
-        if self.core.editing().is_some() {
-            self.send(Event::Blurred);
+        if matches!(self.home, Home::Browser) {
+            self.send(Event::WindowButtons(WindowButtons::parse("")));
+            let effects = self.core.start();
+            for effect in effects {
+                self.carry_out(effect);
+            }
+            if self.core.editing().is_some() {
+                self.send(Event::Blurred);
+            }
         }
         self.restyle();
         self.java.bar_icons(!self.dark);
@@ -272,8 +305,8 @@ impl Shell {
         let now = Instant::now();
         let sliding = self.settling.is_some_and(|since| now.duration_since(since) < SETTLING);
         let front = self.core.tabs().current().id;
-        let own = self.own.as_ref().and_then(|own| own.window.next_wake());
-        let wakes = [self.core.next_wake(), self.media.next(), self.webs.next(front), own];
+        let wakes =
+            [self.core.next_wake(), self.media.next(), self.webs.next(front), self.own_wake()];
         let wake = wakes.into_iter().flatten().map(|at| at.saturating_duration_since(now));
         let steps = [
             sliding.then_some(SETTLE_STEP),
@@ -281,7 +314,7 @@ impl Shell {
             self.menu.is_some().then_some(MENU_STEP),
         ];
         let held = self.finger.long_press_due().map(|at| at.saturating_duration_since(now));
-        steps.into_iter().flatten().chain(wake).chain(held).min()
+        self.pace.sleep(steps.into_iter().flatten().chain(wake).chain(held).min(), now)
     }
 
     fn happen(&mut self, happened: Happened) {
@@ -301,6 +334,9 @@ impl Shell {
             }
             Happened::Window(false) => self.screen.detach(),
             Happened::Resized => {
+                if let Some(window) = self.app.native_window() {
+                    self.screen.resize(&window);
+                }
                 self.measure();
                 self.stale = Stale::ALL;
             }
@@ -310,7 +346,10 @@ impl Shell {
                 let blurred = if focused { Vec::new() } else { self.finger.blur() };
                 self.send_all(blurred);
             }
-            Happened::Resumed => self.launched(),
+            Happened::Resumed => {
+                self.screen.timing.set(self.java.logs(timing::TAG));
+                self.launched();
+            }
             Happened::Destroyed => self.life = Life::Done,
         }
     }
@@ -328,8 +367,7 @@ impl Shell {
         if self.core.next_wake().is_some_and(|wake| wake <= Instant::now()) {
             self.send(Event::Tick);
         }
-        let own = self.own.as_ref().and_then(|own| own.window.next_wake());
-        if own.is_some_and(|wake| wake <= Instant::now()) {
+        if self.own_wake().is_some_and(|wake| wake <= Instant::now()) {
             self.own_tick();
         }
     }
@@ -415,7 +453,8 @@ impl Shell {
         let Some((target, offered)) = self.offered(press) else {
             return;
         };
-        let language = self.core.language();
+        let language =
+            self.own.as_ref().map_or_else(|| self.core.language(), |own| own.window.language());
         let labels = FIELD_MENU.map(|(_, words)| language.text(words).to_owned());
         let enabled = FIELD_MENU.map(|(ability, _)| offered.contains(&ability));
         self.java.field_menu(press.at, &labels, &enabled);
@@ -557,7 +596,7 @@ impl Shell {
     }
 
     /// Back: the phone's keyboard put away while it is up, the field
-    /// keeping its caret; else the app alone's Back, or the browser's; and
+    /// keeping its caret; else the page alone's Back, or the browser's; and
     /// when there is nowhere to go back to, the home screen.
     fn back(&mut self) {
         self.measure();
@@ -610,6 +649,7 @@ impl Shell {
 /// Following the core: the screen laid out and drawn, the keyboard shown.
 impl Shell {
     fn follow(&mut self) {
+        let begun = Instant::now();
         // Looked for after whatever woke the loop: a finger held still
         // still sends moves, so the time it is due may never time out.
         self.long_press();
@@ -630,7 +670,21 @@ impl Shell {
         }
         self.follow_web();
         self.follow_keyboard();
-        self.screen.show(self.dark);
+        let shown = self.screen.show(self.dark);
+        if let Some(foot) = shown.foot {
+            self.java.foot(foot);
+        }
+        if shown.frame {
+            self.java.drew(begun.elapsed());
+            let open = self.own.as_ref().is_none_or(|own| own.window.is_open());
+            if open && self.life == Life::Opening {
+                self.life = Life::Running;
+                self.java.opened();
+            }
+        }
+        if let Some(hurry) = self.pace.went_round(shown.frame, Instant::now()) {
+            self.java.hurry(hurry);
+        }
     }
 
     /// The web page in front shown over the page's place; a popup of the

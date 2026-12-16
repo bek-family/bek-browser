@@ -1,0 +1,21 @@
+[package]
+name = "desk"
+description = "What shows a Bek app on the Linux desktop, the web apart: its page in a GTK 4 window, its keys and fields, its pickers, its songs and videos."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+browser = { path = "../browser" }
+glib-unix.workspace = true
+gst.workspace = true
+gst-app.workspace = true
+gst-video.workspace = true
+gtk.workspace = true
+render.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

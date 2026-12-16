@@ -27,7 +27,8 @@
 //! tried there. The browser keeps its data under `target/try` for the run;
 //! `--keep` keeps the last run's too, as a start after a quit finds it
 //! (the tabs it left open, its settings). `--private` opens a private
-//! window.
+//! window. `--store` drives the store's window (`bek-store`) in place of the
+//! browser's; a place is then in its shots, its title bar their top.
 //!
 //! xdotool types what the keyboard has no key for by remapping a key for
 //! a moment, which Xvfb's clients do not always see in time: letters
@@ -39,7 +40,8 @@ use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::{Result, root};
+use crate::product::{BROWSER, Product, STORE};
+use crate::{Result, cargo, root};
 
 /// The screen Xvfb gives the browser.
 const SCREEN: &str = "1440x900x24";
@@ -52,6 +54,8 @@ const SHOT: Duration = Duration::from_secs(10);
 
 /// The display, the browser on it, and where its shots go.
 struct Session {
+    /// The program driven: the browser, or the store.
+    product: &'static Product,
     xvfb: Child,
     /// The session bus the browser is alone on.
     bus: Child,
@@ -82,9 +86,11 @@ pub fn run(arguments: &[String]) -> Result {
             *option = option.replace("{server}", &address);
         }
     }
-    let keep = options.iter().position(|option| option == "--keep").map(|at| options.remove(at));
+    let product = if taken(&mut options, "--store") { &STORE } else { &BROWSER };
+    cargo(&["build", "-q", "-p", product.name])?;
+    let keep = taken(&mut options, "--keep");
     let result =
-        Session::start(&options, served.as_ref(), keep.is_some()).and_then(|mut session| {
+        Session::start(product, &options, served.as_ref(), keep).and_then(|mut session| {
             let done = steps.iter().try_for_each(|step| session.step(step));
             session.end();
             done
@@ -94,6 +100,12 @@ pub fn run(arguments: &[String]) -> Result {
         let _ = http.wait();
     }
     result
+}
+
+/// `option` taken out of `options`: whether it was there.
+fn taken(options: &mut Vec<String>, option: &str) -> bool {
+    let at = options.iter().position(|given| given == option);
+    at.map(|at| options.remove(at)).is_some()
 }
 
 /// `target/serve` made and served over HTTP on a port no one holds: the
@@ -130,7 +142,7 @@ fn split(arguments: &[String]) -> (Vec<String>, Vec<String>) {
             "--theme" => {
                 options.extend(["--theme".to_owned(), rest.next().cloned().unwrap_or_default()]);
             }
-            "--serve" | "--private" | "--keep" => options.push(argument.clone()),
+            "--serve" | "--private" | "--keep" | "--store" => options.push(argument.clone()),
             "--open" => {
                 options.extend(rest.next().iter().flat_map(|a| a.split(',')).map(str::to_owned));
             }
@@ -147,7 +159,12 @@ type Served = (PathBuf, String);
 impl Session {
     /// The browser started on `options`, of the store and updates `served`
     /// names; its data kept from the last run when `keep`.
-    fn start(options: &[String], served: Option<&Served>, keep: bool) -> Result<Self> {
+    fn start(
+        product: &'static Product,
+        options: &[String],
+        served: Option<&Served>,
+        keep: bool,
+    ) -> Result<Self> {
         let display = free_display();
         let xvfb = Command::new("Xvfb")
             .args([display.as_str(), "-screen", "0", SCREEN, "-nolisten", "tcp"])
@@ -158,18 +175,19 @@ impl Session {
         wait_for(&Path::new("/tmp/.X11-unix").join(format!("X{}", &display[1..])), START)?;
         let (bus, address) = session_bus()?;
         let environment = environment(&out, (&display, &address), served);
-        let browser = Command::new(root().join("target/debug/bek-browser"))
+        let browser = Command::new(root().join("target/debug").join(product.name))
             .args(options)
             .arg("--shots")
             .arg(&raw)
             .envs(environment.iter().map(|(name, value)| (name, value)))
             .stderr(Stdio::null())
             .spawn()?;
-        let (window, pid, origin) = found(&display, &raw)?;
+        let (window, pid, origin) = found(product, &display, &raw)?;
         sleep(START);
         let taken = 0;
         let started = Vec::new();
         Ok(Self {
+            product,
             xvfb,
             bus,
             browser,
@@ -267,13 +285,13 @@ impl Session {
     /// The browser started again with `arguments`, as another program
     /// starts it; the one running given time to open what it is handed.
     fn run_again(&self, arguments: &[&str]) -> Result {
-        let status = Command::new(root().join("target/debug/bek-browser"))
+        let status = Command::new(root().join("target/debug").join(self.product.name))
             .args(arguments)
             .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .stderr(Stdio::null())
             .status()?;
         if !status.success() {
-            return Err(format!("bek-browser {}: {status}", arguments.join(" ")).into());
+            return Err(format!("{} {}: {status}", self.product.name, arguments.join(" ")).into());
         }
         sleep(START);
         Ok(())
@@ -282,7 +300,7 @@ impl Session {
     /// The browser started again with `arguments`, not waited for: an
     /// app's own window, which runs until the run ends.
     fn start_again(&mut self, arguments: &[&str]) -> Result {
-        let child = Command::new(root().join("target/debug/bek-browser"))
+        let child = Command::new(root().join("target/debug").join(self.product.name))
             .args(arguments)
             .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .stderr(Stdio::null())
@@ -383,9 +401,9 @@ fn environment(
 
 /// The browser's window once shown: its id, its process, and where its
 /// bar's top left is in it (the browser writes it into `raw`).
-fn found(display: &str, raw: &Path) -> Result<(String, String, (f32, f32))> {
-    let window =
-        xdotool(display, &["search", "--sync", "--onlyvisible", "--name", "^bek-browser$"])?;
+fn found(product: &Product, display: &str, raw: &Path) -> Result<(String, String, (f32, f32))> {
+    let title = format!("^{}$", product.title);
+    let window = xdotool(display, &["search", "--sync", "--onlyvisible", "--name", &title])?;
     let window = window.lines().next().unwrap_or_default().to_owned();
     let pid = xdotool(display, &["getwindowpid", &window])?.trim().to_owned();
     wait_for(&raw.join("origin"), START)?;

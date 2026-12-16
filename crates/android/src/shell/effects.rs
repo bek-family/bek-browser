@@ -74,12 +74,7 @@ impl Shell {
                 self.queue.push_back(Event::Audio(view));
             }
             Effect::Video { tab, .. } => self.queue.push_back(Event::VideoEnded(tab)),
-            Effect::AddToHome(launcher) => {
-                let tint = launcher.tint().trim_start_matches('#');
-                let color = 0xFF00_0000_u32 | u32::from_str_radix(tint, 16).unwrap_or(0x1A_73_E8);
-                let color = i32::from_ne_bytes(color.to_ne_bytes());
-                self.java.pin_app(&launcher.target, &launcher.title, &launcher.letter(), color);
-            }
+            Effect::AddToHome(launcher) => self.pin(&launcher),
             _ => {}
         }
     }

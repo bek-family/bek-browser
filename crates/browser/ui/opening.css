@@ -1,0 +1,22 @@
+/* The store's window until its page comes: its mark, its name, and a line
+   that moves while it opens. */
+
+.opening {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100vh; background: var(--ground); color: var(--on-bar);
+}
+.mark {
+  display: flex; align-items: center; justify-content: center;
+  width: 88px; height: 88px; border-radius: 26px;
+  background: linear-gradient(to bottom, #2f80ed, #4c6ef5); color: #ffffff;
+}
+.mark x-icon { font-family: icons-filled; font-size: 48px; }
+.name { margin-top: 18px; font-size: 22px; font-weight: 600; }
+.line {
+  position: relative; width: 120px; height: 4px; margin-top: 26px;
+  overflow: hidden; border-radius: 2px; background: var(--hairline);
+}
+.line i {
+  position: absolute; top: 0; left: 0; width: 48px; height: 4px;
+  border-radius: 2px; background: var(--accent);
+}

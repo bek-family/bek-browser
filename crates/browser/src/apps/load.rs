@@ -70,6 +70,24 @@ pub fn spawn(uri: String, waker: Waker) -> Receiver<Result<Loaded, String>> {
     receiver
 }
 
+/// `component`, which the program carries in itself, compiled on a thread
+/// of its own, as [`spawn`] does.
+pub fn carried(component: &'static [u8], waker: Waker) -> Receiver<Result<Loaded, String>> {
+    let (sender, receiver) = mpsc::channel();
+    let failed = sender.clone();
+    let started = std::thread::Builder::new().name("app-loader".to_owned()).spawn(move || {
+        let compiled = engine().and_then(|engine| {
+            apphost::compile(&engine, component).map_err(|error| error.to_string())
+        });
+        let _ = sender.send(compiled.map(|()| Loaded::Component(component.to_vec())));
+        waker();
+    });
+    if let Err(error) = started {
+        let _ = failed.send(Err(error.to_string()));
+    }
+    receiver
+}
+
 /// What is at `uri`: a file's bytes, or what a server answers, which is a
 /// component or a web page.
 fn fetch(uri: &str) -> Result<Loaded, String> {

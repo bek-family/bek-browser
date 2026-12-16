@@ -1,0 +1,52 @@
+# Bek Store on Flatpak: GNOME's runtime has GTK 4 and GStreamer.
+# Built offline from the crates `cargo xtask flatpak --store` vendors into
+# target/flatpak, which also builds this and bundles it.
+id: io.github.bek_family.Store
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: bek-store
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Where the apps installed get their entries (`bek-store --app`), as
+  # browsers' web apps do.
+  - --filesystem=xdg-data/applications:create
+  # What an app's own window goes by on the session bus: the same name
+  # whichever of Bek's programs opens it.
+  - --own-name=io.github.bek_family.Browser.*
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/bek-store/cargo
+modules:
+  - name: bek-store
+    buildsystem: simple
+    build-commands:
+      # Flathub's Rust for this runtime may be a release behind the one the
+      # crates name (rust-toolchain.toml); they build with it, as many at
+      # once as flatpak-builder says.
+      - cargo --offline build --release --locked --ignore-rust-version -j "$FLATPAK_BUILDER_N_JOBS" -p bek-store
+      - install -Dm755 target/release/bek-store /app/bin/bek-store
+      - install -Dm644 packaging/io.github.bek_family.Store.desktop /app/share/applications/io.github.bek_family.Store.desktop
+      - install -Dm644 packaging/io.github.bek_family.Store.svg /app/share/icons/hicolor/scalable/apps/io.github.bek_family.Store.svg
+      - install -Dm644 packaging/io.github.bek_family.Store.metainfo.xml /app/share/metainfo/io.github.bek_family.Store.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .git
+      - type: dir
+        path: ../../target/flatpak/vendor
+        dest: vendor
+      - type: file
+        path: ../../target/flatpak/cargo-config.toml
+        dest: cargo
+        dest-filename: config.toml

@@ -1,7 +1,7 @@
-//! `cargo xtask flatpak`: the browser built as a Flatpak from
-//! `packaging/flatpak`, offline — its crates vendored into
-//! `target/flatpak/vendor` first — and bundled as
-//! `target/flatpak/bek-browser.flatpak`. Needs flatpak-builder
+//! `cargo xtask flatpak [--store]`: the browser, or the store, built as a
+//! Flatpak from `packaging/flatpak`, offline — the workspace's crates
+//! vendored into `target/flatpak/vendor` first — and bundled as
+//! `target/flatpak/<name>.flatpak`. Needs flatpak-builder
 //! (`org.flatpak.Builder`), GNOME's SDK and the Rust extension, from
 //! Flathub.
 
@@ -9,18 +9,18 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use crate::product::Product;
 use crate::{Result, root};
 
-const ID: &str = "io.github.bek_family.Browser";
 /// Flathub, whose GNOME runtime the bundle runs on.
 const RUNTIME_REPO: &str = "--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo";
-/// Where the build finds the vendored crates.
-const VENDOR: &str = "/run/build/bek-browser/vendor";
 
-pub fn run() -> Result {
+pub fn run(arguments: &[String]) -> Result {
+    let product = Product::named(arguments)?;
+    let (name, id) = (product.name, product.id);
     let out = root().join("target/flatpak");
-    vendor(&out)?;
-    let manifest = root().join(format!("packaging/flatpak/{ID}.yml"));
+    vendor(name, &out)?;
+    let manifest = root().join(format!("packaging/flatpak/{id}.yml"));
     run_tool(
         "flatpak",
         // No documents portal: the build reads the repository where it is.
@@ -30,17 +30,17 @@ pub fn run() -> Result {
             format!("--jobs={}", jobs()),
             format!("--repo={}", out.join("repo").display()),
             format!("--state-dir={}", out.join("state").display()),
-            out.join("build").display().to_string(),
+            out.join("build").join(name).display().to_string(),
             manifest.display().to_string(),
         ],
     )?;
-    let bundle = out.join("bek-browser.flatpak");
+    let bundle = out.join(format!("{name}.flatpak"));
     // Where the runtime comes from, for a machine that has not got it:
     // `flatpak install` offers to add Flathub.
     run_tool(
         "flatpak",
         &["build-bundle", RUNTIME_REPO],
-        &[out.join("repo").display().to_string(), bundle.display().to_string(), ID.to_owned()],
+        &[out.join("repo").display().to_string(), bundle.display().to_string(), id.to_owned()],
     )?;
     println!("{}", bundle.display());
     Ok(())
@@ -54,8 +54,8 @@ fn jobs() -> usize {
 }
 
 /// The crates vendored into `out`'s `vendor`, and cargo's configuration
-/// to build from them where the build finds them.
-fn vendor(out: &Path) -> Result {
+/// to build from them where the build of `name`'s module finds them.
+fn vendor(name: &str, out: &Path) -> Result {
     let _ = fs::remove_dir_all(out.join("vendor"));
     fs::create_dir_all(out)?;
     let vendored = Command::new(env!("CARGO"))
@@ -71,7 +71,7 @@ fn vendor(out: &Path) -> Result {
         .lines()
         .map(|line| {
             if line.starts_with("directory = ") {
-                format!("directory = \"{VENDOR}\"")
+                format!("directory = \"/run/build/{name}/vendor\"")
             } else {
                 line.to_owned()
             }

@@ -21,10 +21,10 @@ impl Window {
         let installed = desktop::installed_name(&target).and_then(|name| profile.store.find(name));
         if let Some(kept) = installed {
             let (name, title, about) = (kept.name.clone(), kept.title.clone(), kept.about.clone());
-            return Some(Launcher { target, name, title, about });
+            return Some(Launcher { target, name, title, about, picture: None });
         }
         let (name, title) = (app.name()?.to_owned(), app.title()?.to_owned());
-        Some(Launcher { target, name, title, about: String::new() })
+        Some(Launcher { target, name, title, about: String::new(), picture: None })
     }
 
     /// The installed app `name` put on the desktop, from its page in the
@@ -40,6 +40,7 @@ impl Window {
             name: kept.name.clone(),
             title: kept.title.clone(),
             about: kept.about.clone(),
+            picture: None,
         };
         if self.frame.phone {
             return vec![Effect::AddToHome(launcher)];

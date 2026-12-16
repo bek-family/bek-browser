@@ -11,6 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::address;
+use crate::apps::write_whole;
 
 /// The browser's name on the desktop; an app's entry and window are named
 /// after it.
@@ -25,6 +26,9 @@ pub struct Launcher {
     pub name: String,
     pub title: String,
     pub about: String,
+    /// The file of its icon, a PNG, when it has one; else its icon is its
+    /// letter.
+    pub picture: Option<PathBuf>,
 }
 
 impl Launcher {
@@ -114,9 +118,12 @@ impl Desktop {
     /// written.
     pub fn add(&self, launcher: &Launcher) -> io::Result<()> {
         let places = self.places.as_ref().ok_or_else(|| io::Error::other("no desktop"))?;
-        let icon = places.icon(&launcher.target);
-        write(&icon, icon_svg(launcher).as_bytes())?;
-        write(&places.entry(&launcher.target), places.entry_text(launcher, &icon).as_bytes())
+        let icon = places.icon(&launcher.target, launcher.picture.is_some());
+        match launcher.picture.as_deref().and_then(|picture| std::fs::read(picture).ok()) {
+            Some(picture) => write_whole(&icon, &picture)?,
+            None => write_whole(&icon, icon_svg(launcher).as_bytes())?,
+        }
+        write_whole(&places.entry(&launcher.target), places.entry_text(launcher, &icon).as_bytes())
     }
 
     /// `target`'s entry and its icon taken away, if it has them.
@@ -128,7 +135,8 @@ impl Desktop {
         let Some(places) = &self.places else {
             return Ok(());
         };
-        for file in [places.entry(target), places.icon(target)] {
+        let icons = [true, false].map(|picture| places.icon(target, picture));
+        for file in [places.entry(target)].into_iter().chain(icons) {
             match std::fs::remove_file(file) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
                 _ => {}
@@ -143,8 +151,10 @@ impl Places {
         self.entries.join(format!("{}.desktop", id(target)))
     }
 
-    fn icon(&self, target: &str) -> PathBuf {
-        self.icons.join(format!("{}.svg", id(target)))
+    /// Where `target`'s icon goes: a picture of its own, or its letter.
+    fn icon(&self, target: &str, picture: bool) -> PathBuf {
+        let kind = if picture { "png" } else { "svg" };
+        self.icons.join(format!("{}.{kind}", id(target)))
     }
 
     /// The `.desktop` file of `launcher`'s app, its icon at `icon`.
@@ -202,16 +212,6 @@ fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
     })
-}
-
-/// `bytes` written to `file`, its folder made: whole or not at all.
-fn write(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(folder) = file.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    let part = file.with_extension("part");
-    std::fs::write(&part, bytes)?;
-    std::fs::rename(part, file)
 }
 
 /// An app's icon: its title's first letter on the colour its name picks,
@@ -282,6 +282,7 @@ mod tests {
             name: "notes".into(),
             title: "Notes & more".into(),
             about: "Write\nthings down".into(),
+            picture: None,
         }
     }
 
@@ -338,6 +339,7 @@ mod tests {
             name: "x".into(),
             title: "<b>".into(),
             about: String::new(),
+            picture: None,
         };
         assert!(icon_svg(&launcher).contains(">&lt;</text>"));
         let nowhere = Desktop::default();

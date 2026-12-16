@@ -1,19 +1,17 @@
-//! `cargo xtask deb`: the browser built for release and packed as a Debian
-//! package, `target/deb/bek-browser_<version>_<architecture>.deb` — the
-//! program, its desktop entry, icon and metainfo (`packaging/`) — that
-//! depends on the packages of the libraries it links, as this machine's
+//! `cargo xtask deb [--store]`: the browser, or the store, built for
+//! release and packed as a Debian package,
+//! `target/deb/<name>_<version>_<architecture>.deb` — the program, its
+//! desktop entry, icon and metainfo (`packaging/`) — that depends on the packages of the libraries it links, as this machine's
 //! `dpkg` knows them, and on the oldest GTK and WebKitGTK it is built for.
 
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use crate::product::Product;
 use crate::{Result, cargo, root};
 
-/// The browser's name on the desktop: its desktop entry's, icon's and
-/// metainfo's.
-const ID: &str = "io.github.bek_family.Browser";
-/// The oldest versions of the packages the browser needs features of:
+/// The oldest versions of the packages the programs need features of:
 /// GTK 4.20, WebKitGTK 2.50 (`Cargo.toml`'s `v4_20`, `v2_50`).
 const OLDEST: [(&str, &str); 4] = [
     ("libgtk-4-1", "4.20"),
@@ -22,17 +20,20 @@ const OLDEST: [(&str, &str); 4] = [
     ("libglib2.0-0t64", "2.80"),
 ];
 
-pub fn run() -> Result {
-    cargo(&["build", "--release", "-q", "-p", "bek-browser"])?;
-    let program = root().join("target/release/bek-browser");
-    let version = version()?;
+pub fn run(arguments: &[String]) -> Result {
+    let product = Product::named(arguments)?;
+    let name = product.name;
+    cargo(&["build", "--release", "-q", "-p", name])?;
+    let program = root().join("target/release").join(name);
+    let version = product.version()?;
     let architecture = output("dpkg", &["--print-architecture"])?;
     let stage = root().join("target/deb/stage");
-    staged(&program, &stage)?;
-    let control = control(&version, &architecture, &depends(&program)?, &installed_size(&stage)?);
+    staged(product, &program, &stage)?;
+    let links = (depends(&program)?, installed_size(&stage)?);
+    let control = control(product, (&version, &architecture), &links);
     fs::create_dir_all(stage.join("DEBIAN"))?;
     fs::write(stage.join("DEBIAN/control"), control)?;
-    let out = root().join(format!("target/deb/bek-browser_{version}_{architecture}.deb"));
+    let out = root().join(format!("target/deb/{name}_{version}_{architecture}.deb"));
     let status = Command::new("dpkg-deb")
         .args(["--build", "--root-owner-group", "-Zxz"])
         .arg(&stage)
@@ -47,21 +48,22 @@ pub fn run() -> Result {
 
 /// The package's files put in `stage` where they are installed, each as
 /// Debian's packages have it, whatever the umask here.
-fn staged(program: &Path, stage: &Path) -> Result {
+fn staged(product: &Product, program: &Path, stage: &Path) -> Result {
     let _ = fs::remove_dir_all(stage);
     let packaging = root().join("packaging");
+    let (id, name) = (product.id, product.name);
     let files = [
-        (program.to_path_buf(), "usr/bin/bek-browser".to_owned()),
-        (packaging.join(format!("{ID}.desktop")), format!("usr/share/applications/{ID}.desktop")),
+        (program.to_path_buf(), format!("usr/bin/{name}")),
+        (packaging.join(format!("{id}.desktop")), format!("usr/share/applications/{id}.desktop")),
         (
-            packaging.join(format!("{ID}.svg")),
-            format!("usr/share/icons/hicolor/scalable/apps/{ID}.svg"),
+            packaging.join(format!("{id}.svg")),
+            format!("usr/share/icons/hicolor/scalable/apps/{id}.svg"),
         ),
         (
-            packaging.join(format!("{ID}.metainfo.xml")),
-            format!("usr/share/metainfo/{ID}.metainfo.xml"),
+            packaging.join(format!("{id}.metainfo.xml")),
+            format!("usr/share/metainfo/{id}.metainfo.xml"),
         ),
-        (root().join("LICENSE"), "usr/share/doc/bek-browser/copyright".to_owned()),
+        (root().join("LICENSE"), format!("usr/share/doc/{name}/copyright")),
     ];
     for (from, to) in &files {
         let to = stage.join(to);
@@ -77,22 +79,27 @@ fn staged(program: &Path, stage: &Path) -> Result {
 /// MP3 and the common codecs.
 const RECOMMENDS: &str = "gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav";
 
-fn control(version: &str, architecture: &str, depends: &str, size: &str) -> String {
+/// The package's control file: `product`'s at a version for an
+/// architecture, and what its program `links`, with its size installed.
+fn control(
+    product: &Product,
+    (version, architecture): (&str, &str),
+    (depends, size): &(String, String),
+) -> String {
+    let Product { name, section, homepage, summary, about, .. } = product;
+    let about = about.join("\n ");
     format!(
-        "Package: bek-browser\n\
+        "Package: {name}\n\
          Version: {version}\n\
          Architecture: {architecture}\n\
          Maintainer: bek-family <bek-family@users.noreply.github.com>\n\
          Installed-Size: {size}\n\
          Depends: {depends}\n\
          Recommends: {RECOMMENDS}\n\
-         Section: web\n\
+         Section: {section}\n\
          Priority: optional\n\
-         Homepage: https://github.com/bek-family/bek-browser\n\
-         Description: browser for the web and for Bek apps\n \
-         The web through WebKitGTK, and Bek apps — WebAssembly components\n \
-         drawn by the browser's own engine, each permission declared and\n \
-         granted — from a signed store.\n"
+         Homepage: {homepage}\n\
+         Description: {summary}\n {about}\n"
     )
 }
 
@@ -156,13 +163,6 @@ fn newest_glibc(program: &Path) -> Result<String> {
 fn installed_size(stage: &Path) -> Result<String> {
     let used = output("du", &["-sk", &stage.to_string_lossy()])?;
     Ok(used.split_whitespace().next().unwrap_or("0").to_owned())
-}
-
-/// The workspace's version, as `Cargo.toml` says it.
-fn version() -> Result<String> {
-    let manifest = fs::read_to_string(root().join("Cargo.toml"))?;
-    let line = manifest.lines().find(|line| line.starts_with("version = ")).ok_or("no version")?;
-    Ok(line.trim_start_matches("version = ").trim_matches('"').to_owned())
 }
 
 /// What `program` writes, trimmed: an error when it fails.

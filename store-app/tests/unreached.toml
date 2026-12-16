@@ -1,0 +1,12 @@
+about = "Before the repository is read: the places of what will be there"
+locale = "uz-UZ"
+size = "402x874"
+
+[[step]]
+shot = "loading-phone"
+
+[[step]]
+tap = "Ilovalar"
+
+[[step]]
+shot = "loading-list"

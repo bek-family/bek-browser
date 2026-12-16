@@ -8,11 +8,12 @@ use std::rc::Rc;
 use browser::session::Session;
 use browser::window_buttons::WindowButtons;
 use browser::{Event, Window, chrome};
+use desk::{shots, surface};
 use gtk::gdk;
 use gtk::prelude::*;
 
 use crate::shell::Shell;
-use crate::{Error, Options, input, popup, shot, surface, theme};
+use crate::{Error, Options, input, popup, shot, theme};
 
 /// The window's first size, in GTK's pixels: a laptop's screen, less the
 /// desktop's own bars.
@@ -80,7 +81,7 @@ fn run(
         shot.begin(&shell.window);
     }
     if let Some(folder) = &options.shots {
-        shot::on_signal(&shell.window, folder.clone());
+        shots::on_signal(&shell.window, folder.clone());
     }
     shell.window.present();
     shell
@@ -179,22 +180,11 @@ fn follow_window(shell: &Rc<Shell>) {
     layout(&settings);
     settings.connect_gtk_decoration_layout_notify(layout);
     let told = Rc::downgrade(shell);
-    let text = move |settings: &gtk::Settings| {
+    desk::text::follow(move |scale| {
         if let Some(shell) = told.upgrade() {
-            shell.send(Event::TextScale(text_scale(settings.gtk_xft_dpi())));
+            shell.send(Event::TextScale(scale));
         }
-    };
-    text(&settings);
-    settings.connect_gtk_xft_dpi_notify(text);
-}
-
-/// How much larger than 96 dots an inch the desktop draws text: its text
-/// scaling, from Xft's DPI in 1024ths (-1, or nothing sensible: 1).
-pub(crate) fn text_scale(xft_dpi: i32) -> f32 {
-    /// What Xft's DPI is at a text scaling of 1: 96 dots, in 1024ths.
-    const NORMAL: f32 = 96.0 * 1024.0;
-    let scale = xft_dpi as f32 / NORMAL;
-    if (0.5..=4.0).contains(&scale) { scale } else { 1.0 }
+    });
 }
 
 /// The bar drawn again in the theme the desktop, the settings or

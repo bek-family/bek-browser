@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::Theme;
+use desk::Theme;
 
 /// How the browser is started.
 pub const USAGE: &str = "usage: bek-browser [address…] [--private] [--theme system|light|dark] \

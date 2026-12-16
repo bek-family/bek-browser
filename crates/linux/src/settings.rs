@@ -7,10 +7,11 @@ use std::cell::RefCell;
 
 use browser::settings::Settings;
 use browser::{apps, blocking};
+use desk::theme;
 use gtk::{gio, glib};
 use webkit::prelude::*;
 
-use crate::{shell, theme};
+use crate::shell;
 
 /// What WebKit knows the browser's blocking rules by.
 const FILTER: &str = "bek-trackers";

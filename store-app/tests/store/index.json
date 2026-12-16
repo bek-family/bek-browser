@@ -1,0 +1,324 @@
+{
+ "apps": [
+  {
+   "manifest": {
+    "name": "notes",
+    "display_name": "Notes",
+    "version": "0.1.0",
+    "description": "Write notes, kept as you type",
+    "permissions": [
+     "storage"
+    ],
+    "translations": {
+     "ru": {
+      "display_name": "Заметки",
+      "description": "Пишите заметки, они сохраняются по мере ввода"
+     },
+     "uz": {
+      "display_name": "Eslatmalar",
+      "description": "Eslatmalar yozing, ular yozilishi bilan saqlanadi"
+     }
+    }
+   },
+   "publisher": "s2ky2mqttooefye64yzs2nydwm",
+   "file": "notes-0.1.0.wasm",
+   "size": 100155,
+   "sha256": "7b30907d88deba445ccf380acea2c07ce5893a533d28a4d25c6f144ea73d54e5",
+   "page": {
+    "category": "productivity",
+    "publisher": "bek-family",
+    "updated": "2026-12-15",
+    "website": "https://example.com/notes",
+    "icon": {
+     "file": "pages/notes/icon.png",
+     "width": 112,
+     "height": 112,
+     "size": 9307,
+     "sha256": "640e1e6fb7d8b53a474a010bd13aa534e94ca10754d74b925b5cf93ffa2f72f9"
+    },
+    "texts": {
+     "en": {
+      "description": "Write notes, and find them again.\n\nEach is kept as you type it, on this device.",
+      "news": "The first version."
+     }
+    },
+    "shots": {
+     "en": [
+      {
+       "file": "pages/notes/shots/en-1.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 6340,
+       "sha256": "1b5113f514491595960ef7ed9e721782aedb52f3e67bd890b0f319d2a13b9cce"
+      },
+      {
+       "file": "pages/notes/shots/en-2.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 5452,
+       "sha256": "7c48bbafd035605f2cb80e12a5d3fc522703cec01547e08737bc7589397a508b"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "manifest": {
+    "name": "phone",
+    "display_name": "Phone",
+    "version": "0.1.0",
+    "description": "Call a number, call back a recent call, or call a contact",
+    "permissions": [
+     "telephony",
+     "contacts"
+    ],
+    "translations": {
+     "ru": {
+      "display_name": "Телефон",
+      "description": "Звоните на номер, перезванивайте по недавним вызовам или контактам"
+     },
+     "uz": {
+      "display_name": "Telefon",
+      "description": "Raqamga, soʻnggi qoʻngʻiroqqa yoki kontaktga qoʻngʻiroq qiling"
+     }
+    }
+   },
+   "publisher": "s2ky2mqttooefye64yzs2nydwm",
+   "file": "phone-0.1.0.wasm",
+   "size": 94527,
+   "sha256": "42d9fbecba3d02d66436a3967b389555e0152ecacac64f46b332c3ba62fd4011",
+   "page": {
+    "category": "communication",
+    "publisher": "bek-family",
+    "updated": "2026-12-15",
+    "website": "",
+    "bek_phone": true,
+    "icon": {
+     "file": "pages/phone/icon.png",
+     "width": 112,
+     "height": 112,
+     "size": 12561,
+     "sha256": "7cf8aeea445fa8e6d0f257e503b0f5684b120fcbfbc7918af7675e237b091e06"
+    },
+    "texts": {
+     "en": {
+      "description": "Calls, recent calls and contacts.",
+      "news": "The first version."
+     }
+    },
+    "shots": {
+     "en": [
+      {
+       "file": "pages/phone/shots/en-1.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 4440,
+       "sha256": "873de3f8712f31b1450217a915bb76b4d15c8f6cf948584704a72b7ddd03515d"
+      },
+      {
+       "file": "pages/phone/shots/en-2.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 6707,
+       "sha256": "17536834b36b1319243748db0a83de30d3abd5288631ac61b1c7bc67678bfe94"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "manifest": {
+    "name": "vault",
+    "display_name": "Vault",
+    "version": "0.1.0",
+    "description": "Your passwords, sealed under one master password, never on the network",
+    "permissions": [
+     "storage"
+    ],
+    "translations": {
+     "ru": {
+      "display_name": "Сейф",
+      "description": "Ваши пароли под одним главным паролем, никогда не в сети"
+     },
+     "uz": {
+      "display_name": "Seyf",
+      "description": "Parollaringiz bitta bosh parol ostida shifrlangan, internetga hech chiqmaydi"
+     }
+    }
+   },
+   "publisher": "s2ky2mqttooefye64yzs2nydwm",
+   "file": "vault-0.1.0.wasm",
+   "size": 304361,
+   "sha256": "eab3e529c157b6127b08c04cd003fca2ce42b46fa651000fc990599703092cdf",
+   "page": {
+    "category": "tools",
+    "publisher": "bek-family",
+    "updated": "2026-12-15",
+    "website": "",
+    "icon": {
+     "file": "pages/vault/icon.png",
+     "width": 112,
+     "height": 112,
+     "size": 11934,
+     "sha256": "213b37f2075b73b8d1c444b1e0f8161f1bfb9036f9eaea4476c92eb9d6646fd8"
+    },
+    "texts": {
+     "en": {
+      "description": "Your passwords under one master password.\n\nThey are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. They are sealed on this device, and never leave it. ",
+      "news": "The first version."
+     }
+    },
+    "shots": {
+     "en": [
+      {
+       "file": "pages/vault/shots/en-1.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 3929,
+       "sha256": "49c792aae121dfc9e3cfda040d56d2069f25a919a72c262521a64cec8f3749be"
+      },
+      {
+       "file": "pages/vault/shots/en-2.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 3111,
+       "sha256": "ee20e3adb47633f939d65da4906bc708e7eb1818260f884c0a7a4d84f653b30d"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "manifest": {
+    "name": "weather",
+    "display_name": "Weather",
+    "version": "0.1.1",
+    "description": "The weather now, for 24 hours and for a week, and the air's quality, in the cities you choose",
+    "permissions": [
+     "storage",
+     "network",
+     {
+      "network": [
+       "https://api.open-meteo.com",
+       "https://air-quality-api.open-meteo.com",
+       "https://geocoding-api.open-meteo.com"
+      ]
+     }
+    ],
+    "translations": {
+     "ru": {
+      "display_name": "Погода",
+      "description": "Погода сейчас, на сутки и на неделю, и качество воздуха в выбранных вами городах"
+     },
+     "uz": {
+      "display_name": "Ob-havo",
+      "description": "Siz tanlagan shaharlarda hozirgi, 24 soatlik va haftalik ob-havo hamda havo sifati"
+     }
+    }
+   },
+   "publisher": "s2ky2mqttooefye64yzs2nydwm",
+   "file": "weather-0.1.1.wasm",
+   "size": 430442,
+   "sha256": "f1a93bd651b6a6a6a7b968f83c96f00d2c44f6f8db21ab1c232677c3deda9f97",
+   "page": {
+    "category": "tools",
+    "publisher": "bek-family",
+    "updated": "2026-12-15",
+    "website": "",
+    "icon": {
+     "file": "pages/weather/icon.png",
+     "width": 112,
+     "height": 112,
+     "size": 11591,
+     "sha256": "6b803df1f11b29188defa74316c12ba79cc9f39d2a29ab9b819040555f456d84"
+    },
+    "texts": {
+     "en": {
+      "description": "The weather now, for 24 hours and for a week.",
+      "news": "The air's quality."
+     }
+    },
+    "shots": {
+     "en": [
+      {
+       "file": "pages/weather/shots/en-1.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 8838,
+       "sha256": "6733eac444c51baea9a9fbade9b08343580934b0d42809a22a0e774da9949c0b"
+      },
+      {
+       "file": "pages/weather/shots/en-2.jpg",
+       "width": 160,
+       "height": 294,
+       "size": 8745,
+       "sha256": "99bbd36675972b17c2c8899ba5772a6d1edbffe7cd33066445eae48b696a18a3"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "front": {
+  "banners": [
+   {
+    "app": "weather",
+    "texts": {
+     "en": {
+      "title": "Umbrella today?",
+      "text": "For 24 hours and for a week"
+     }
+    },
+    "ground": {
+     "file": "front/ground.jpg",
+     "width": 400,
+     "height": 160,
+     "size": 2342,
+     "sha256": "5efb749fb2f10b6166ba3ea0d259c691045b66d2e3e04ba94694fba285470927"
+    },
+    "art": {
+     "file": "pages/weather/icon.png",
+     "width": 112,
+     "height": 112,
+     "size": 11591,
+     "sha256": "6b803df1f11b29188defa74316c12ba79cc9f39d2a29ab9b819040555f456d84"
+    }
+   },
+   {
+    "app": "vault",
+    "texts": {
+     "en": {
+      "title": "One safe for your passwords",
+      "text": "Never on the network"
+     }
+    },
+    "ground": {
+     "file": "front/ground.jpg",
+     "width": 400,
+     "height": 160,
+     "size": 2342,
+     "sha256": "5efb749fb2f10b6166ba3ea0d259c691045b66d2e3e04ba94694fba285470927"
+    },
+    "art": {
+     "file": "pages/vault/icon.png",
+     "width": 112,
+     "height": 112,
+     "size": 11934,
+     "sha256": "213b37f2075b73b8d1c444b1e0f8161f1bfb9036f9eaea4476c92eb9d6646fd8"
+    }
+   }
+  ],
+  "shelves": [
+   {
+    "titles": {
+     "en": "Every day"
+    },
+    "apps": [
+     "notes",
+     "weather",
+     "vault"
+    ]
+   }
+  ]
+ }
+}

@@ -8,11 +8,14 @@ use gtk::cairo;
 use gtk::prelude::*;
 use render::Canvas;
 
+use crate::program::complain;
+
 /// What draws a surface's canvas, at the canvas's own size, `scale` of
 /// its pixels a pixel of the window's.
 pub type Paint = Box<dyn FnMut(&mut Canvas, f32)>;
 
 /// A widget `height` pixels high, or as high as it is given for `None`.
+#[must_use]
 pub fn new(height: Option<i32>) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder().hexpand(true).build();
     if let Some(height) = height {
@@ -35,7 +38,7 @@ pub fn paint(area: &gtk::DrawingArea, paint: Paint) {
         let canvas = sized(&mut kept, device(width), device(height));
         (paint.borrow_mut())(canvas, scale as f32);
         if let Err(error) = show(context, canvas, scale) {
-            eprintln!("bek-browser: a surface was not shown: {error}");
+            complain(format_args!("a surface was not shown: {error}"));
         }
     });
 }

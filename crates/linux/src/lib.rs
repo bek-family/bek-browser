@@ -1,32 +1,30 @@
 //! The browser on Linux: a GTK 4 application whose windows hold the bar,
 //! drawn by Bek's engine, over WebKitGTK's pages, one a tab; and an app's
-//! own window, apart from the browser's, for `--app`.
+//! own window, apart from the browser's, for `--app`. What shows an app,
+//! in a tab or in its own window, is `crates/desk`'s.
 
-mod app_window;
 mod apps;
-mod copying;
 mod downloads;
-mod field_menu;
 mod input;
-mod media;
 mod options;
 mod pages;
-mod picker;
 mod popup;
 mod questions;
 mod settings;
 mod shell;
 mod shot;
-mod surface;
 mod theme;
 mod window;
 
+pub use desk::Theme;
 pub use options::{Options, USAGE};
-pub use theme::Theme;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use browser::app_window::AppWindow;
+use desk::app_window::{self, Asked, Frame};
+use desk::program::launch;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -38,8 +36,10 @@ const APPLICATION_ID: &str = "io.github.bek_family.Browser";
 pub enum Error {
     #[error(transparent)]
     Chrome(#[from] browser::chrome::Error),
-    #[error("the window could not be saved: {0}")]
-    Shot(String),
+    #[error(transparent)]
+    Shot(#[from] desk::shots::Error),
+    #[error("no window to save")]
+    NoWindow,
 }
 
 /// The browser run until its last window closes, on `arguments`: whether
@@ -88,32 +88,15 @@ pub fn run(arguments: &[String], alone: bool) -> bool {
 /// window to the front instead.
 #[must_use]
 pub fn run_app(options: &Options) -> bool {
-    app_window::run(options)
-}
-
-/// The browser started again with `arguments`, as another program starts
-/// it — through the desktop, so that the window it opens comes to the
-/// front: the browser running opens the addresses it is given; `--app`
-/// opens an app's own window.
-pub(crate) fn launch(arguments: &[&str]) {
-    let Ok(program) = std::env::current_exe() else {
-        return;
-    };
-    let mut line = glib::shell_quote(&program).to_string_lossy().into_owned();
-    for argument in arguments {
-        line.push(' ');
-        line.push_str(&glib::shell_quote(argument).to_string_lossy());
-    }
-    // A desktop entry's `%` begins a field code.
-    let line = line.replace('%', "%%");
-    let flags = gio::AppInfoCreateFlags::SUPPORTS_STARTUP_NOTIFICATION;
-    let launched = gio::AppInfo::create_from_commandline(&line, None, flags).and_then(|program| {
-        let context = gtk::gdk::Display::default().map(|display| display.app_launch_context());
-        program.launch(&[], context.as_ref())
-    });
-    if let Err(error) = launched {
-        eprintln!("bek-browser: {error}");
-    }
+    let target = options.app.clone().unwrap_or_default();
+    let frame = Frame::of_app(&target, options.theme);
+    let core = move |waker| AppWindow::open(&target, waker);
+    app_window::run(frame, core, |_, asked| match asked {
+        // The browser running opens the addresses it is given.
+        Asked::Address(address) => launch(&[&address]),
+        // Only the store's own window asks for these.
+        Asked::Store(_) => {}
+    })
 }
 
 /// The browser's first window opened on what `options` say — and the
@@ -124,7 +107,7 @@ fn start(
     failure: &Rc<Cell<bool>>,
     shells: &Shells,
 ) {
-    theme::tell(options.theme);
+    desk::theme::tell(options.theme);
     settings::apply(&browser::settings::Settings::load());
     follow_session(shells);
     new_windows(application, failure, shells);
@@ -270,7 +253,7 @@ fn keep(shells: &Shells, shell: Rc<shell::Shell>) {
         if let Some(shells) = kept.upgrade() {
             shells.borrow_mut().retain(|shell| &shell.window != window);
         }
-        media::forget_window(key);
+        desk::media::forget_window(key);
         glib::Propagation::Proceed
     });
 }

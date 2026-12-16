@@ -8,7 +8,7 @@ use browser::language::Language;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
-use crate::apps::{Sink, paste};
+use crate::page::{Sink, paste};
 
 /// The menu shown at (`x`, `y`) on `area`, in `language`, those of its
 /// items `offered` there to choose; what is chosen handed to `sink`.

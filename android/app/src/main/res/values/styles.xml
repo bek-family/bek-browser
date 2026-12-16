@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Under the pages, as Bek UI's ground is: what shows before the first
+         of them is drawn is already their colour. -->
+    <color name="ground">#F2F3F7</color>
+
+    <style name="Theme.Bek" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+</resources>

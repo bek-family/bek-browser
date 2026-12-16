@@ -1,0 +1,13 @@
+name = "bek-store"
+version = "0.1.0"
+needs = ["store"]
+
+[title]
+en = "Bek Store"
+uz = "Bek Store"
+ru = "Bek Store"
+
+[about]
+en = "Find, install and update Bek apps"
+uz = "Bek ilovalarini topish, oʻrnatish va yangilash"
+ru = "Находите, устанавливайте и обновляйте приложения Bek"

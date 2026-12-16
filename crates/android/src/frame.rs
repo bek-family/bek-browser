@@ -33,9 +33,17 @@ impl Frame {
         self.height
     }
 
-    /// The frame's rows, top first.
-    pub fn rows(&self) -> impl Iterator<Item = &[u8]> {
-        self.rgba.chunks_exact(self.width * 4)
+    /// The frame's pixels, a row after another.
+    #[must_use]
+    pub fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+
+    /// The frame's row `number`, the first the top one.
+    #[must_use]
+    pub fn row(&self, number: usize) -> &[u8] {
+        let stride = self.width * 4;
+        &self.rgba[number * stride..(number + 1) * stride]
     }
 
     /// `rect` filled with `color`, made opaque.
@@ -188,6 +196,6 @@ mod tests {
         frame.lay(&canvas, (-2.0, -2.0));
         assert_eq!(pixel(&frame, 0, 0), [255, 255, 255, 255]);
         assert_eq!(pixel(&frame, 1, 1), [0, 0, 0, 255]);
-        assert_eq!(frame.rows().count(), 3);
+        assert_eq!(frame.row(2).len(), frame.width() * 4, "three rows");
     }
 }

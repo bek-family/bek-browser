@@ -7,12 +7,12 @@ use std::rc::Rc;
 
 use browser::Event;
 use browser::input::{Button, Pointer};
+use desk::surface;
 use gtk::gdk;
 use gtk::prelude::*;
 use render::Rect;
 
 use crate::shell::Shell;
-use crate::surface;
 
 /// The popover's own frame taken away, so that the page draws its card;
 /// its shadow kept.

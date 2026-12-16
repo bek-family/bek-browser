@@ -1,0 +1,27 @@
+[package]
+name = "bek-store-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# An app is a workspace of its own, wherever its folder is.
+[workspace]
+
+[dependencies]
+bek-sdk = { git = "https://github.com/bek-family/bek-sdk", rev = "2b9fb783abddb86a93169bac7ecfe799684b3604" }
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+lto = true
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }

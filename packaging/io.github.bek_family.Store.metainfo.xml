@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.bek_family.Store</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Bek Store</name>
+  <name xml:lang="uz">Bek doʻkoni</name>
+  <name xml:lang="ru">Магазин Bek</name>
+  <summary>Find, install and update Bek apps</summary>
+  <summary xml:lang="uz">Bek ilovalarini toping, oʻrnating va yangilang</summary>
+  <summary xml:lang="ru">Находите, устанавливайте и обновляйте приложения Bek</summary>
+  <description>
+    <p>
+      The store of Bek apps: small WebAssembly apps, each in a window of its
+      own, drawn by Bek's own engine in a sandbox whose every permission is
+      declared and granted.
+    </p>
+    <ul>
+      <li>Apps by what they do, each with its pictures, its size and what is new</li>
+      <li>Installed at once, kept among the desktop's apps, updated and removed here</li>
+      <li>Every app signed by its maker, the store's list by the store</li>
+      <li>In English, Uzbek and Russian; light or dark</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.bek_family.Store.desktop</launchable>
+  <url type="homepage">https://github.com/bek-family/store</url>
+  <url type="bugtracker">https://github.com/bek-family/store/issues</url>
+  <developer id="io.github.bek_family">
+    <name>bek-family</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>bek-store</binary>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>PackageManager</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-12-16">
+      <description>
+        <p>The first release: the store of Bek apps in a window of its own.</p>
+      </description>
+    </release>
+  </releases>
+</component>

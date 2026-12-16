@@ -26,6 +26,10 @@ android_logger = "0.15"
 jni = "0.21.1"
 log = "0.4"
 ndk = "0.9"
+# The frames put together by the graphics processor: EGL, which the
+# library links, and OpenGL ES through it.
+glow = "0.16"
+khronos-egl = { version = "6", features = ["static", "no-pkg-config"] }
 
 # The workspace's lints, but unsafe code denied rather than forbidden: the
 # platform is reached through its C and Java interfaces, and the few places

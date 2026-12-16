@@ -1,0 +1,63 @@
+about = "On a computer: the first page, an app installed from its page, and removed"
+store = "tests/store"
+size = "1280x1600"
+
+[[step]]
+wait = 100
+
+[[step]]
+see = "Umbrella today?"
+
+[[step]]
+see = "Every day"
+
+[[step]]
+shot = "home-wide"
+
+[[step]]
+tap = "Vault"
+
+[[step]]
+wait = 100
+
+[[step]]
+see = "Dec 15, 2026"
+
+[[step]]
+see = "Keeps its data on this device"
+
+[[step]]
+tap = "More"
+
+[[step]]
+see = "Less"
+
+[[step]]
+tap = "Install"
+
+[[step]]
+wait = 100
+
+[[step]]
+see = "Open"
+
+[[step]]
+shot = "app-wide"
+
+[[step]]
+tap = "Uninstall"
+
+[[step]]
+see = "Uninstall Vault?"
+
+[[step]]
+shot = "remove-wide"
+
+[[step]]
+tap = "Cancel"
+
+[[step]]
+back = true
+
+[[step]]
+see = "Umbrella today?"

@@ -14,8 +14,8 @@ use render::Fonts;
 use super::{AppTab, State};
 use crate::input::{Key, Modifiers};
 
-/// How far a held button may move and still click, in pixels: a hand's
-/// tremble.
+/// How far a held button may move and still click, in the page's pixels: a
+/// hand's tremble.
 const TAP_SLOP: f32 = 6.0;
 
 /// The menu of a text field, at the second button: what each of its
@@ -281,7 +281,7 @@ impl Hand<'_> {
         match self.pressed.take() {
             Some(press) if press.on_field && press.dragging => false,
             Some(press) if press.dragging => {
-                if *self.drag == page::Drag::Scrolling {
+                if let page::Drag::Scrolling { at, .. } = *self.drag {
                     self.flick.released(at, self.now, self.viewport.scale);
                 }
                 self.drag.released(self.document)
@@ -300,19 +300,23 @@ impl Hand<'_> {
             let under = page::element_at(self.document, self.viewport, self.fonts, at);
             return std::mem::replace(&mut self.document.hovered, under) != under;
         };
-        let by = (at.0 - press.last.0, at.1 - press.last.1);
-        press.last = at;
-        press.dragging |= (at.0 - press.from.0).hypot(at.1 - press.from.1) > TAP_SLOP;
+        let gone = (at.0 - press.from.0, at.1 - press.from.1);
+        let begins = !press.dragging;
+        press.dragging |= gone.0.hypot(gone.1) > TAP_SLOP * self.viewport.scale.max(1.0);
         if !press.dragging {
             return false;
         }
+        // A drag begins with all the way gone since the press: it says the
+        // way the finger goes, where its last move alone may be a tremble.
+        let by = if begins { gone } else { (at.0 - press.last.0, at.1 - press.last.1) };
+        press.last = at;
         if press.on_field {
             let parts = (&*self.document, self.viewport, &mut *self.fonts);
             return self.editor.drag(parts, at, self.now);
         }
         self.drag.moved(self.document, self.viewport, self.fonts, at, by);
-        if *self.drag == page::Drag::Scrolling {
-            self.flick.moved(by, self.now);
+        if let page::Drag::Scrolling { way, .. } = *self.drag {
+            self.flick.moved(way.of(by), self.now);
         }
         true
     }

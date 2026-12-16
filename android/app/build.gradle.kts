@@ -2,10 +2,14 @@ plugins {
     id("com.android.application")
 }
 
-// The browser's version is the workspace's, so there is one place to bump it.
-val browserVersion = rootProject.file("../Cargo.toml").readLines()
+// The browser's version is the workspace's, and the store's its crate's, so
+// there is one place to bump each.
+fun versionIn(manifest: String): String = rootProject.file(manifest).readLines()
     .first { it.startsWith("version = ") }
     .substringAfter('"').substringBefore('"')
+
+val browserVersion = versionIn("../Cargo.toml")
+val storeVersion = versionIn("../crates/bek-store/Cargo.toml")
 
 // A version code that only grows: MM mmm ppp.
 fun versionCodeOf(version: String): Int {
@@ -28,13 +32,28 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.bek_family.browser"
         minSdk = 28
         targetSdk = 36
-        versionCode = versionCodeOf(browserVersion)
-        versionName = browserVersion
         ndk {
             abiFilters += "arm64-v8a"
+        }
+    }
+
+    // Two programs of one code, told apart by their package: the native
+    // side begins on the browser or on the store by its name.
+    flavorDimensions += "program"
+    productFlavors {
+        create("browser") {
+            applicationId = "io.github.bek_family.browser"
+            versionCode = versionCodeOf(browserVersion)
+            versionName = browserVersion
+            manifestPlaceholders["label"] = "bek-browser"
+        }
+        create("store") {
+            applicationId = "io.github.bek_family.store"
+            versionCode = versionCodeOf(storeVersion)
+            versionName = storeVersion
+            manifestPlaceholders["label"] = "Bek Store"
         }
     }
 

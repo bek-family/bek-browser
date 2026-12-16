@@ -4,8 +4,11 @@
 //! when the key's signature over it holds.
 
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use package::{Index, VerifyingKey};
+
+use crate::apps::{cache_folder, write_whole};
 
 /// bek-family's store: its apps, built from their repositories and signed
 /// (github.com/bek-family/store).
@@ -61,16 +64,56 @@ impl Repository {
         format!("{}/{file}", self.url)
     }
 
-    /// The repository's index, fetched, its signature holding.
+    /// The repository's index, fetched, its signature holding, and kept;
+    /// when it cannot be fetched, the one kept before.
     ///
     /// # Errors
     ///
-    /// When it cannot be fetched, or its signature does not hold.
-    pub fn index(&self) -> Result<Index, String> {
-        let json = get(&self.at("index.json"), MOST_INDEX)?;
-        let signature = get(&self.at("index.sig"), SIGNATURE)?;
-        Index::open(&json, &signature, &self.key)
+    /// When it can neither be fetched nor was kept, or its signature does
+    /// not hold.
+    pub fn read(&self) -> Result<Read, String> {
+        let kept = self.kept();
+        let fetched = get(&self.newest("index.json"), MOST_INDEX)
+            .and_then(|json| Ok((json, get(&self.newest("index.sig"), SIGNATURE)?)));
+        match fetched {
+            Ok((json, signature)) => {
+                let index = Index::open(&json, &signature, &self.key)?;
+                for (file, bytes) in [("index.json", json), ("index.sig", signature)] {
+                    if let Err(error) = write_whole(&kept.join(file), &bytes) {
+                        eprintln!("bek-browser: {}: {error}", kept.display());
+                    }
+                }
+                Ok(Read { index, unreached: None })
+            }
+            Err(why) => {
+                let read = |file| std::fs::read(kept.join(file)).map_err(|_| why.clone());
+                let (json, signature) = (read("index.json")?, read("index.sig")?);
+                let index = Index::open(&json, &signature, &self.key).map_err(|_| why.clone())?;
+                Ok(Read { index, unreached: Some(why) })
+            }
+        }
     }
+
+    /// The address of a file of the repository as it is this minute: a
+    /// server's copies (GitHub Pages' are kept ten) are passed by.
+    fn newest(&self, file: &str) -> String {
+        let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+        format!("{}?{}", self.at(file), since.as_secs() / 60)
+    }
+
+    /// Where its index is kept: a folder of its own, by its key.
+    fn kept(&self) -> PathBuf {
+        let key = self.key.as_bytes().first_chunk().copied().unwrap_or_default();
+        cache_folder().join("store").join(format!("{:016x}", u64::from_be_bytes(key)))
+    }
+}
+
+/// An index read, and why the repository could not be reached, when it is
+/// the one kept from before.
+#[derive(Debug)]
+pub struct Read {
+    pub index: Index,
+    pub unreached: Option<String>,
 }
 
 /// What a server answers for `url`, no more than `most` bytes.

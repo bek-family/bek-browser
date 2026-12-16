@@ -20,7 +20,7 @@ Every change keeps the code as clean as the code around it. `cargo xtask check` 
 ## Where things live
 
 - **The browser's logic is in `crates/browser`**, which knows nothing of GTK: what a person does comes in as an event, and what the window must do goes out as an effect. Everything a test can check without a screen is checked there.
-- **A platform's window is its own crate** (`crates/linux`, `crates/android`): it turns the platform's input into events and the effects into widgets, and holds no browser logic of its own. What it can decide without the platform (`crates/android`'s layout, touch, typing and frame) is plain Rust, tested on the desktop.
+- **A platform's window is its own crate** (`crates/linux`, with `crates/desk`, which shows the apps and knows no web engine; `crates/android`): it turns the platform's input into events and the effects into widgets, and holds no browser logic of its own. What it can decide without the platform (`crates/android`'s layout, touch, typing and frame) is plain Rust, tested on the desktop.
 - **The browser's own pages** (its bar, its start page, its settings) are markup and CSS in files of their own (`crates/browser/ui/`), drawn by Bek's engine: no HTML or CSS built in code.
 
 ## Documentation and comments

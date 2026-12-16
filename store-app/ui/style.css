@@ -1,0 +1,1002 @@
+/* Bek Store's own look, besides Bek UI's, in the system's tokens only. */
+
+/* What is written on a banner's picture, white in both themes, and on the
+   white pill there. */
+:root {
+    --on-hero: var(--bek-card);
+    --on-pill: var(--bek-on-card);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --on-hero: var(--bek-on-card);
+        --on-pill: var(--bek-ground);
+    }
+}
+
+/* The window: the way between the pages at its foot, or down its side
+   when it is wide, and the page open, scrolled on its own. */
+.store {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background: var(--bek-ground);
+    color: var(--bek-on-card);
+}
+
+.main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.scrolled {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.scrolled.under {
+    display: none;
+}
+
+.content {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 4px 16px 32px;
+}
+
+.side {
+    display: none;
+}
+
+.store x-nav-bar {
+    position: static;
+    height: 64px;
+}
+
+x-nav-item {
+    position: relative;
+}
+
+x-nav-item x-badge {
+    position: absolute;
+    top: 6px;
+    left: 54%;
+}
+
+/* Over the pages: the store's name, the way back, the search. */
+.top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px 8px;
+}
+
+.top x-search {
+    flex: 1;
+    height: 48px;
+    margin: 0;
+    border-radius: 24px;
+    background: var(--bek-card);
+}
+
+.brand {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+}
+
+.top .brand .name {
+    display: none;
+}
+
+.top.inside .brand {
+    display: none;
+}
+
+.mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: linear-gradient(to bottom, var(--bek-blue), var(--bek-indigo));
+    color: var(--bek-accent-text);
+}
+
+@media (prefers-color-scheme: dark) {
+    .mark {
+        color: var(--bek-on-card);
+    }
+}
+
+.mark x-icon {
+    font-size: 24px;
+}
+
+.brand .name {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+x-icon.key {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 20px;
+    font-family: icons;
+    font-size: 24px;
+    cursor: pointer;
+}
+
+x-icon.key:hover {
+    background: var(--bek-hairline);
+}
+
+x-icon.key.clear {
+    width: 32px;
+    height: 32px;
+    margin-right: -8px;
+    font-size: 20px;
+}
+
+/* A list's title, and a way to more of it. */
+.heading {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    margin: 20px 0 8px;
+}
+
+.heading h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.heading button.text {
+    padding: 8px 12px;
+    margin-right: -12px;
+}
+
+/* The banner. */
+.banners {
+    position: relative;
+    margin-top: 4px;
+}
+
+.hero {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    height: 196px;
+    overflow: hidden;
+    border-radius: 24px;
+    color: var(--on-hero);
+    cursor: pointer;
+}
+
+.hero .ground {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 24px;
+    object-fit: cover;
+    background: var(--bek-indigo);
+}
+
+.hero .pitch {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 20px 0 20px 22px;
+}
+
+.hero .pitch b {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.hero .pitch span {
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.hero .see {
+    margin-top: 8px;
+    padding: 8px 18px;
+    border-radius: 18px;
+    background: var(--on-hero);
+    color: var(--on-pill);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.hero .art {
+    position: relative;
+    width: 148px;
+    height: 100%;
+    flex-shrink: 0;
+    object-fit: contain;
+    background: transparent;
+}
+
+.banners .arrow {
+    display: none;
+}
+
+.dots {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 10px;
+}
+
+.dots i {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--bek-on-card-muted);
+    opacity: 0.4;
+}
+
+.dots i.chosen {
+    width: 18px;
+    background: var(--bek-accent);
+    opacity: 1;
+}
+
+/* An app's icon: its own, or its letter on a color. */
+.face {
+    flex-shrink: 0;
+    object-fit: contain;
+}
+
+.face.letter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: var(--tint);
+    color: var(--bek-card);
+    font-size: 24px;
+    font-weight: 600;
+}
+
+.face.waited {
+    border-radius: 16px;
+    background: var(--bek-hairline);
+}
+
+/* A shelf: apps side by side, scrolled sideways. */
+.shelf {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 132px;
+    box-sizing: border-box;
+    padding: 16px 14px 14px;
+    border-radius: 20px;
+    background: var(--bek-card);
+    cursor: pointer;
+}
+
+.card:hover,
+.app:hover {
+    background: var(--bek-accent-wash);
+}
+
+.card .face {
+    width: 88px;
+    height: 88px;
+    margin-bottom: 12px;
+}
+
+.card b {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.card small {
+    overflow: hidden;
+    margin-top: 2px;
+    font-size: 13px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--bek-on-card-muted);
+}
+
+/* Apps one under another, and side by side where there is room. */
+.apps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.app {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: 20px;
+    background: var(--bek-card);
+    cursor: pointer;
+}
+
+.app .face {
+    width: 56px;
+    height: 56px;
+}
+
+.app .said {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.app .said b {
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.app .said small {
+    overflow: hidden;
+    font-size: 13px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--bek-on-card-muted);
+}
+
+/* An app's button. */
+button.do {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    min-width: 88px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 18px;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    background: var(--bek-accent-wash);
+    color: var(--bek-accent);
+}
+
+.app:hover button.do {
+    background: var(--bek-accent);
+    color: var(--bek-accent-text);
+}
+
+button.do.open,
+.app:hover button.do.open {
+    background: var(--bek-hairline);
+    color: var(--bek-on-card);
+}
+
+button.do.busy,
+.app:hover button.do.busy {
+    background: transparent;
+    color: var(--bek-on-card-muted);
+}
+
+button.do.large {
+    min-width: 200px;
+    padding: 14px 24px;
+    border-radius: 24px;
+    font-size: 16px;
+    background: var(--bek-accent);
+    color: var(--bek-accent-text);
+}
+
+/* The kinds to choose from, and the library's head. */
+.kinds {
+    margin: 0 0 16px;
+}
+
+.head {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+}
+
+.head small {
+    font-size: 14px;
+    color: var(--bek-on-card-muted);
+}
+
+.fresh,
+.unreached,
+.note {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: var(--bek-card);
+    font-size: 14px;
+}
+
+.fresh x-icon {
+    color: var(--bek-green);
+}
+
+.unreached span,
+.note span {
+    flex: 1;
+    min-width: 0;
+}
+
+.unreached x-icon,
+.note x-icon {
+    color: var(--bek-orange);
+}
+
+.note.trouble x-icon {
+    color: var(--bek-red);
+}
+
+.note.plain x-icon {
+    color: var(--bek-green);
+}
+
+x-empty button {
+    margin-top: 12px;
+}
+
+/* An app's page. */
+.title {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+    padding: 8px 0 16px;
+}
+
+.title .face {
+    width: 96px;
+    height: 96px;
+}
+
+.title .face.letter {
+    border-radius: 24px;
+    font-size: 44px;
+}
+
+.title .said {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 190px;
+}
+
+.title h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.title .by {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--bek-accent);
+}
+
+.title small {
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--bek-on-card-muted);
+}
+
+/* All a person does with the app, together: its button, and under it, or
+   beside it in a wide window, the rest. */
+.acts {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.acts .more {
+    display: flex;
+    flex-direction: row;
+    gap: 10px;
+}
+
+.act {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    height: 48px;
+    padding: 0 14px;
+    border-radius: 24px;
+    background: var(--bek-card);
+    color: var(--bek-on-card);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.act span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.act x-icon {
+    flex-shrink: 0;
+    font-family: icons;
+    font-size: 20px;
+}
+
+.act:hover {
+    background: var(--bek-hairline);
+}
+
+.act.remove {
+    color: var(--bek-red);
+}
+
+.coming {
+    flex: 1;
+}
+
+.acts button.tonal {
+    padding: 14px 22px;
+    border-radius: 24px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.coming {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 220px;
+    padding: 8px 0;
+}
+
+.coming progress {
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--bek-hairline);
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.fact {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 16px;
+    border-radius: 18px;
+    background: var(--bek-card);
+}
+
+.fact small {
+    font-size: 13px;
+    color: var(--bek-on-card-muted);
+}
+
+.fact b {
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.shots {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow-x: auto;
+}
+
+.shot {
+    width: 176px;
+    height: 324px;
+    flex-shrink: 0;
+    border: 1px solid var(--bek-hairline);
+    border-radius: 16px;
+    object-fit: cover;
+    cursor: pointer;
+}
+
+.shot.waited {
+    background: var(--bek-hairline);
+}
+
+.prose {
+    padding: 16px 18px;
+    border-radius: 18px;
+    background: var(--bek-card);
+}
+
+.prose p {
+    max-width: 760px;
+    margin: 0 0 12px;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.prose p:last-child {
+    margin-bottom: 0;
+}
+
+.prose button.more {
+    margin: -4px 0 -6px -12px;
+    padding: 8px 12px;
+}
+
+.need {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: var(--bek-accent-wash);
+    color: var(--bek-accent);
+}
+
+.need x-icon {
+    font-size: 22px;
+}
+
+button.danger {
+    background: var(--bek-red);
+    border-color: var(--bek-red);
+    color: var(--bek-card);
+}
+
+/* The places of what will be there, while the repository is read. */
+.block {
+    border-radius: 10px;
+    background: var(--bek-hairline);
+}
+
+.loading.dim .block {
+    opacity: 0.45;
+}
+
+.loading .card,
+.loading .app {
+    cursor: default;
+}
+
+.loading .card:hover,
+.loading .app:hover {
+    background: var(--bek-card);
+}
+
+.loading .shelf {
+    overflow: hidden;
+}
+
+.block.hero {
+    margin-top: 4px;
+    border-radius: 24px;
+    cursor: default;
+}
+
+.block.heading-place {
+    width: 180px;
+    height: 22px;
+    margin: 30px 0 18px;
+}
+
+.block.words {
+    width: 78%;
+    height: 14px;
+}
+
+.block.few {
+    width: 48%;
+    height: 12px;
+    margin-top: 8px;
+}
+
+.block.face {
+    border-radius: 16px;
+}
+
+/* What it may do, in as many lines as it takes. */
+.about x-row {
+    padding: 12px 16px;
+}
+
+/* A screenshot whole, over the page. */
+x-dialog.viewer {
+    padding: 16px;
+}
+
+.viewer .frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.viewer .picture {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.viewer x-icon.key {
+    position: absolute;
+    background: var(--bek-card);
+    color: var(--bek-on-card);
+}
+
+.viewer .shut {
+    top: 20px;
+    right: 20px;
+}
+
+.viewer .arrow {
+    top: 50%;
+    margin-top: -20px;
+}
+
+.viewer .chevron_left {
+    left: 20px;
+}
+
+.viewer .chevron_right {
+    right: 20px;
+}
+
+@media (min-width: 640px) {
+    .content {
+        padding: 4px 28px 40px;
+    }
+
+    .top {
+        padding: 16px 28px 10px;
+    }
+
+    .shelf,
+    .shots {
+        margin: 0 -28px;
+        padding: 0 28px;
+    }
+
+    .apps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .facts {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .hero {
+        height: 280px;
+    }
+
+    .hero .pitch {
+        max-width: 420px;
+        gap: 10px;
+        padding-left: 64px;
+    }
+
+    .hero .pitch b {
+        font-size: 32px;
+    }
+
+    .hero .pitch span {
+        font-size: 16px;
+    }
+
+    .hero .see {
+        padding: 10px 24px;
+        border-radius: 20px;
+        font-size: 15px;
+    }
+
+    .hero .art {
+        width: 320px;
+        margin-left: auto;
+        margin-right: 48px;
+    }
+
+    .banners .arrow {
+        position: absolute;
+        top: 120px;
+        display: flex;
+        color: var(--on-hero);
+    }
+
+    .banners .arrow:hover {
+        background: var(--on-hero);
+        color: var(--on-pill);
+    }
+
+    .banners .chevron_left {
+        left: 12px;
+    }
+
+    .banners .chevron_right {
+        right: 12px;
+    }
+
+    .title .face {
+        width: 112px;
+        height: 112px;
+    }
+
+    .title h1 {
+        font-size: 32px;
+    }
+
+    .acts {
+        flex-direction: row;
+        align-items: center;
+        width: auto;
+    }
+
+    .act {
+        flex: none;
+    }
+
+    .shot {
+        width: 236px;
+        height: 433px;
+    }
+
+    .card {
+        width: 148px;
+    }
+}
+
+@media (min-width: 900px) {
+    .store {
+        flex-direction: row;
+    }
+
+    .store x-nav-bar {
+        display: none;
+    }
+
+    .top .brand {
+        display: none;
+    }
+
+    .top x-search {
+        max-width: 520px;
+        margin: 0 auto;
+    }
+
+    .side {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        width: 232px;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        padding: 18px 12px;
+        background: var(--bek-card);
+    }
+
+    .side .brand {
+        padding: 0 8px 18px;
+    }
+
+    .side small {
+        padding: 18px 14px 6px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--bek-on-card-muted);
+    }
+
+    .side .rest {
+        flex: 1;
+    }
+
+    .way {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 14px;
+        height: 44px;
+        padding: 0 14px;
+        border-radius: 14px;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+    }
+
+    .way span {
+        flex: 1;
+    }
+
+    .way x-icon {
+        font-family: icons;
+        color: var(--bek-on-card-muted);
+    }
+
+    .way:hover {
+        background: var(--bek-hairline);
+    }
+
+    .way.chosen {
+        background: var(--bek-accent-wash);
+        color: var(--bek-accent);
+    }
+
+    .way.chosen x-icon {
+        font-family: icons-filled;
+        color: var(--bek-accent);
+    }
+}
+
+@media (min-width: 1180px) {
+    .apps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}

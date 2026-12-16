@@ -36,6 +36,18 @@ pub struct Layout {
     pub bar: f32,
 }
 
+/// What a length may miss of a whole number of the browser's pixels and
+/// still be one: what dividing floats loses.
+const LOST: f32 = 0.001;
+
+/// `scale` made such that `width` is a whole number of the browser's
+/// pixels: Bek's engine lays a page out in whole ones, and what a fraction
+/// left over at its edge would show bare ground.
+#[must_use]
+pub fn fitted(scale: f32, width: f32) -> f32 {
+    width / (width / scale).round().max(1.0)
+}
+
 impl Layout {
     /// The bar, the whole width between the insets, below the status bar.
     #[must_use]
@@ -44,12 +56,15 @@ impl Layout {
         Rect::new(self.insets.left, self.insets.top, width, (self.bar * self.scale).ceil())
     }
 
-    /// The page, below the bar down to the navigation bar or the keyboard.
+    /// The page, below the bar down to the navigation bar or the keyboard,
+    /// a whole number of the browser's pixels high: less than one is left
+    /// below it, which goes with the navigation bar's strip.
     #[must_use]
     pub fn page(&self) -> Rect {
         let bar = self.bar();
-        let height = (self.height - self.insets.bottom - bar.bottom()).max(1.0);
-        Rect::new(bar.x, bar.bottom(), bar.width, height)
+        let height = self.height - self.insets.bottom - bar.bottom();
+        let whole = (height / self.scale + LOST).floor() * self.scale;
+        Rect::new(bar.x, bar.bottom(), bar.width, whole.floor().max(1.0))
     }
 
     /// A popup `size` large (in the browser's pixels) opened below
@@ -98,6 +113,18 @@ mod tests {
         let layout = phone();
         assert_eq!(layout.bar(), Rect::new(0.0, 80.0, 1080.0, 231.0));
         assert_eq!(layout.page(), Rect::new(0.0, 311.0, 1080.0, 2400.0 - 120.0 - 311.0));
+    }
+
+    #[test]
+    fn a_page_is_a_whole_number_of_the_browsers_pixels_each_way() {
+        // A 520 dpi phone, its navigation bar of three buttons.
+        let scale = fitted(3.25, 1220.0);
+        assert!((1220.0 / scale - 375.0).abs() < LOST && (scale - 3.25).abs() < 0.01);
+        let insets = Insets { top: 130.0, bottom: 153.0, ..Insets::default() };
+        let layout = Layout { width: 1220.0, height: 2712.0, scale, insets, bar: 0.0 };
+        let page = layout.page();
+        assert_eq!((page.width, page.height), (1220.0, (746.0 * scale).floor()));
+        assert!(2712.0 - 153.0 - page.bottom() < scale);
     }
 
     #[test]

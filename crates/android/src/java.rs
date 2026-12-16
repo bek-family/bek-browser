@@ -7,9 +7,12 @@
 //! are freed when it returns: this thread never goes back to Java to have
 //! them freed. A Java exception is cleared, the call then saying nothing.
 
+use std::time::Duration;
+
 use android_activity::AndroidApp;
 use jni::objects::{JBooleanArray, JIntArray, JObject, JObjectArray, JString, JValue};
 use jni::{JNIEnv, JavaVM};
+use render::Color;
 
 use crate::layout::Insets;
 
@@ -108,6 +111,68 @@ impl Java {
         self.call(|env, activity| {
             env.call_method(activity, "barIcons", "(Z)V", &[JValue::Bool(dark.into())])?.v()
         });
+    }
+
+    /// The display asked for its highest rate, or left to choose its own.
+    pub fn hurry(&self, on: bool) {
+        self.call(|env, activity| {
+            env.call_method(activity, "hurry", "(Z)V", &[JValue::Bool(on.into())])?.v()
+        });
+    }
+
+    /// The first page is drawn: the system's picture of the start gives way
+    /// to it.
+    pub fn opened(&self) {
+        self.call(|env, activity| env.call_method(activity, "opened", "()V", &[])?.v());
+    }
+
+    /// This thread, which draws the frames, ahead of those behind the
+    /// screen.
+    pub fn draw_first(&self) {
+        self.call(|env, activity| env.call_method(activity, "drawFirst", "()V", &[])?.v());
+    }
+
+    /// How long the last frame took to draw and show, for the system to
+    /// run this thread as fast as the display needs.
+    pub fn drew(&self, took: Duration) {
+        let ns = i64::try_from(took.as_nanos()).unwrap_or(i64::MAX).max(1);
+        self.call(|env, activity| {
+            env.call_method(activity, "drew", "(J)V", &[JValue::Long(ns)])?.v()
+        });
+    }
+
+    /// Whether a developer asked for the log's `tag` (`setprop log.tag.…`).
+    pub fn logs(&self, tag: &str) -> bool {
+        self.call(|env, activity| {
+            let tag = env.new_string(tag)?;
+            let arguments = [JValue::Object(&tag)];
+            env.call_method(activity, "logs", "(Ljava/lang/String;)Z", &arguments)?.z()
+        })
+        .unwrap_or(false)
+    }
+
+    /// The system's navigation bar in `color`, the page's above it.
+    pub fn foot(&self, color: Color) {
+        let color = i32::from_be_bytes([0xFF, color.red, color.green, color.blue]);
+        self.call(|env, activity| {
+            env.call_method(activity, "foot", "(I)V", &[JValue::Int(color)])?.v()
+        });
+    }
+
+    /// The program's package, as Android names it: the browser's, or the
+    /// store's.
+    pub fn package(&self) -> Option<String> {
+        self.call(|env, activity| {
+            let name =
+                env.call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])?.l()?;
+            text(env, name)
+        })
+        .flatten()
+    }
+
+    /// The site at `address` opened in the phone's own browser.
+    pub fn browse(&self, address: &str) {
+        self.with_text("browse", address);
     }
 
     /// The browser sent behind the other apps, alive.
@@ -290,19 +355,27 @@ impl Java {
         .flatten()
     }
 
-    /// The app `target` put on the home screen: its `title`, its icon's
+    /// The app `target` put on the home screen: its `title`, and its icon,
+    /// the picture in the file `picture` (empty for none), else its
     /// `letter` on `color` (ARGB).
-    pub fn pin_app(&self, target: &str, title: &str, letter: &str, color: i32) {
+    pub fn pin_app(
+        &self,
+        (target, title): (&str, &str),
+        picture: &str,
+        (letter, color): (&str, i32),
+    ) {
         self.call(|env, activity| {
-            let (target, title, letter) =
-                (env.new_string(target)?, env.new_string(title)?, env.new_string(letter)?);
+            let (target, title) = (env.new_string(target)?, env.new_string(title)?);
+            let (picture, letter) = (env.new_string(picture)?, env.new_string(letter)?);
             let arguments = [
                 JValue::Object(&target),
                 JValue::Object(&title),
+                JValue::Object(&picture),
                 JValue::Object(&letter),
                 JValue::Int(color),
             ];
-            let signature = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V";
+            let signature =
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V";
             env.call_method(activity, "pinApp", signature, &arguments)?.v()
         });
     }

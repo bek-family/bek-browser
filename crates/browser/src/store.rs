@@ -5,17 +5,20 @@
 
 mod install;
 pub mod installed;
+pub mod pictures;
 pub mod repository;
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use package::{Index, Manifest};
 
+pub use self::install::Installation;
 pub use self::installed::Installed;
 use self::installed::Shelf;
-use self::repository::Repository;
+use self::repository::{Read, Repository};
 use crate::apps::{self, NETWORK, Waker};
 
 /// What the store knows of the repository's index.
@@ -31,7 +34,7 @@ pub enum Offer {
 /// An app's installation under way, or why it failed.
 #[derive(Debug)]
 pub enum Job {
-    Installing(Receiver<Result<Manifest, String>>),
+    Installing(Installation),
     Failed(String),
 }
 
@@ -39,7 +42,12 @@ pub enum Job {
 pub struct Store {
     repository: Option<Repository>,
     offer: Offer,
-    coming: Option<Receiver<Result<Index, String>>>,
+    coming: Option<Receiver<Result<Read, String>>>,
+    /// Why the index shown is the one kept from before: the repository
+    /// could not be reached.
+    unreached: Option<String>,
+    /// How much the installations under way had come when last looked at.
+    came: u64,
     shelf: Shelf,
     jobs: HashMap<String, Job>,
     waker: Waker,
@@ -61,11 +69,13 @@ impl Store {
         Self::new(None, Shelf::default(), Arc::new(|| {}))
     }
 
-    fn new(repository: Option<Repository>, shelf: Shelf, waker: Waker) -> Self {
+    pub(crate) fn new(repository: Option<Repository>, shelf: Shelf, waker: Waker) -> Self {
         let mut store = Self {
             repository,
             offer: Offer::NotSetUp,
             coming: None,
+            unreached: None,
+            came: 0,
             shelf,
             jobs: HashMap::new(),
             waker,
@@ -82,11 +92,15 @@ impl Store {
         let (sender, receiver) = mpsc::channel();
         let waker = Arc::clone(&self.waker);
         let started = std::thread::Builder::new().name("store".to_owned()).spawn(move || {
-            let _ = sender.send(repository.index());
+            let _ = sender.send(repository.read());
             waker();
         });
         if started.is_ok() {
-            (self.offer, self.coming) = (Offer::Loading, Some(receiver));
+            self.coming = Some(receiver);
+            // An index read before is shown until the new one comes.
+            if !matches!(self.offer, Offer::Ready(_)) {
+                self.offer = Offer::Loading;
+            }
         }
     }
 
@@ -121,6 +135,40 @@ impl Store {
     #[must_use]
     pub fn find(&self, name: &str) -> Option<&Installed> {
         self.shelf.find(name)
+    }
+
+    #[must_use]
+    pub fn repository(&self) -> Option<&Repository> {
+        self.repository.as_ref()
+    }
+
+    /// Whether the index is being fetched.
+    #[must_use]
+    pub fn is_reading(&self) -> bool {
+        self.coming.is_some()
+    }
+
+    /// Why the repository could not be reached, when it could not: the
+    /// index, if there is one, is the one kept from before.
+    #[must_use]
+    pub fn unreached(&self) -> Option<&str> {
+        self.unreached.as_deref()
+    }
+
+    /// The installations under way and those that failed.
+    pub fn jobs(&self) -> impl Iterator<Item = (&str, &Job)> {
+        self.jobs.iter().map(|(name, job)| (name.as_str(), job))
+    }
+
+    /// Whether more of the packages under way came since this was last
+    /// asked.
+    pub fn take_progress(&mut self) -> bool {
+        let came = self.jobs.values().map(|job| match job {
+            Job::Installing(installation) => installation.came.load(Ordering::Relaxed),
+            Job::Failed(_) => 0,
+        });
+        let came = came.sum();
+        std::mem::replace(&mut self.came, came) != came
     }
 
     /// What is happening to the installation of `name`, if anything.
@@ -167,21 +215,23 @@ impl Store {
         let Some(coming) = &self.coming else {
             return false;
         };
-        self.offer = match coming.try_recv() {
+        (self.offer, self.unreached) = match coming.try_recv() {
             Err(TryRecvError::Empty) => return false,
-            Ok(Ok(index)) => Offer::Ready(index),
-            Ok(Err(error)) => Offer::Failed(error),
-            Err(TryRecvError::Disconnected) => Offer::Failed("the store stopped".to_owned()),
+            Ok(Ok(read)) => (Offer::Ready(read.index), read.unreached),
+            Ok(Err(error)) => (Offer::Failed(error.clone()), Some(error)),
+            Err(TryRecvError::Disconnected) => {
+                (Offer::Failed("the store stopped".to_owned()), None)
+            }
         };
         self.coming = None;
         true
     }
 
     fn poll_job(&mut self, name: &str) -> bool {
-        let Some(Job::Installing(coming)) = self.jobs.get(name) else {
+        let Some(Job::Installing(installation)) = self.jobs.get(name) else {
             return false;
         };
-        let manifest = match coming.try_recv() {
+        let manifest = match installation.coming.try_recv() {
             Err(TryRecvError::Empty) => return false,
             Ok(result) => result,
             Err(TryRecvError::Disconnected) => Err("the installer stopped".to_owned()),
@@ -242,7 +292,11 @@ mod tests {
         let counter = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/apps/counter.wasm");
         let (publisher, key) = (Key::from_bytes(&[7; 32]), Key::from_bytes(&[9; 32]));
         let signed = package::sign(&std::fs::read(counter).unwrap(), &publisher).unwrap();
-        let index = Index { apps: vec![Entry::of(&signed, "counter.wasm").unwrap()], system: None };
+        let index = Index {
+            apps: vec![Entry::of(&signed, "counter.wasm").unwrap()],
+            system: None,
+            front: None,
+        };
         let (json, signature) = index.signed(&key).unwrap();
         let files = [("/index.json", json), ("/index.sig", signature), ("/counter.wasm", signed)];
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -251,7 +305,8 @@ mod tests {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 let _ = BufReader::new(&stream).read_line(&mut line);
-                let path = line.split_whitespace().nth(1).unwrap_or_default().to_owned();
+                let path = line.split_whitespace().nth(1).unwrap_or_default();
+                let path = path.split('?').next().unwrap_or_default().to_owned();
                 let body = files.iter().find(|(file, _)| *file == path).map_or(&[][..], |f| &f.1);
                 let head = format!(
                     "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

@@ -1,22 +1,34 @@
 package io.github.bek_family.browser;
 
 import android.app.ActivityManager;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PerformanceHintManager;
 import android.os.PersistableBundle;
+import android.os.Process;
+import android.util.Log;
+import android.view.Display;
+import android.view.Surface;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Toast;
+import android.window.SplashScreenView;
+
+import androidx.annotation.RequiresApi;
 
 import com.google.androidgamesdk.GameActivity;
 
@@ -26,7 +38,8 @@ import com.google.androidgamesdk.GameActivity;
  * and the keyboard's text; and what the native side asks of Android that
  * only Java reaches. The native side calls these methods from its own
  * thread: each that touches the views or starts another activity is posted
- * to the activity's.
+ * to the activity's. The store's program (io.github.bek_family.store) has
+ * the same activity; its native side begins on the store.
  */
 public final class BrowserActivity extends GameActivity {
     /** What a home-screen icon of a Bek app asks for, and which app (its target). */
@@ -37,15 +50,23 @@ public final class BrowserActivity extends GameActivity {
     private static final long SECRET_KEPT_MS = 30_000;
     /** ClipDescription.EXTRA_IS_SENSITIVE, named in API 33. */
     private static final String SENSITIVE = "android.content.extra.IS_SENSITIVE";
-    /** The browser's ground in each theme (crates/android's screen.rs). */
-    private static final int LIGHT_GROUND = 0xFFF2F3F7;
-    private static final int DARK_GROUND = 0xFF0E0E12;
     /** Dark icons on the system's bars: "light bars". */
     private static final int LIGHT_BARS =
         WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
 
+    /** How long the system's picture of the start is kept, at the most, and how long it fades. */
+    private static final long START_KEPT_MS = 6_000;
+    private static final long START_FADES_MS = 160;
+
     private final Handler main = new Handler(Looper.getMainLooper());
+    /**
+     * The system's picture of the start, over the window until the native
+     * side has drawn a page under it: without it the window would be black,
+     * and then say that it is opening.
+     */
+    private SplashScreenView start;
+    private boolean opened;
     /**
      * What the activity was last started for, until the native side takes
      * it: an app's target, from its home-screen icon; "" for the browser
@@ -53,6 +74,8 @@ public final class BrowserActivity extends GameActivity {
      */
     private String launch;
     private ClipboardManager clipboard;
+    /** What the system is told of the frames by; null where it takes no such hints. */
+    private PerformanceHintManager.Session deadline;
     /**
      * The clipboard's changes since a secret was put on it: the first is
      * the secret's own. Counted, not read: an app behind another may not
@@ -74,10 +97,41 @@ public final class BrowserActivity extends GameActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 31) {
+            getSplashScreen().setOnExitAnimationListener(this::keepStart);
+            main.postDelayed(this::opened, START_KEPT_MS);
+        }
         clipboard = getSystemService(ClipboardManager.class);
         clipboard.addPrimaryClipChangedListener(() -> changes++);
         edgeToEdge(getWindow());
         launched(getIntent());
+    }
+
+    @RequiresApi(31)
+    private void keepStart(SplashScreenView view) {
+        start = view;
+        if (opened) {
+            fadeStart();
+        }
+    }
+
+    @RequiresApi(31)
+    private void fadeStart() {
+        SplashScreenView gone = start;
+        start = null;
+        if (gone != null) {
+            gone.animate().alpha(0).setDuration(START_FADES_MS).withEndAction(gone::remove);
+        }
+    }
+
+    /** The first page is drawn: the system's picture of the start gives way to it. */
+    public void opened() {
+        main.post(() -> {
+            opened = true;
+            if (Build.VERSION.SDK_INT >= 31) {
+                fadeStart();
+            }
+        });
     }
 
     @Override
@@ -99,9 +153,32 @@ public final class BrowserActivity extends GameActivity {
         return taken;
     }
 
-    /** The app `target` put on the home screen: its title, letter and colour. */
-    public void pinApp(String target, String title, String letter, int color) {
-        main.post(() -> Shortcuts.pin(this, target, title, letter, color));
+    /**
+     * The app `target` put on the home screen: its title, and its icon, the
+     * picture in the file `picture`; or, when that is "" or no picture, its
+     * letter on its colour.
+     */
+    public void pinApp(String target, String title, String picture, String letter, int color) {
+        main.post(() -> {
+            Bitmap own = picture.isEmpty() ? null : Shortcuts.ofPicture(this, picture);
+            Bitmap icon = own == null ? Shortcuts.ofLetter(this, letter, color) : own;
+            Shortcuts.pin(this, target, title, icon);
+        });
+    }
+
+    /** The site at `address` opened in the phone's own browser; nothing but a site is. */
+    public void browse(String address) {
+        Uri site = Uri.parse(address);
+        if (!"https".equals(site.getScheme()) && !"http".equals(site.getScheme())) {
+            return;
+        }
+        main.post(() -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, site));
+            } catch (ActivityNotFoundException missing) {
+                Toast.makeText(this, R.string.cannot_browse, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     /** What the phone's recent apps call the browser now: an app's title; its own for "". */
@@ -145,6 +222,64 @@ public final class BrowserActivity extends GameActivity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         }
+    }
+
+    /**
+     * The display asked to show the window at its highest rate, while
+     * something on it moves; or left to choose its own again.
+     */
+    public void hurry(boolean on) {
+        if (Build.VERSION.SDK_INT < 30) {
+            return;
+        }
+        main.post(() -> {
+            Surface surface = mSurfaceView.getHolder().getSurface();
+            if (surface.isValid()) {
+                surface.setFrameRate(on ? highestRate() : 0,
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        });
+    }
+
+    /** The highest rate the display has at the size it shows now. */
+    private float highestRate() {
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode shown = display.getMode();
+        float highest = shown.getRefreshRate();
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == shown.getPhysicalWidth()) {
+                highest = Math.max(highest, mode.getRefreshRate());
+            }
+        }
+        return highest;
+    }
+
+    /**
+     * The thread this is called on, which draws the frames, given a
+     * display's priority, and the system told how soon each must be done,
+     * for it to run the thread as fast as that takes (Android 12 and
+     * later).
+     */
+    public void drawFirst() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+        PerformanceHintManager hints = Build.VERSION.SDK_INT < 31
+            ? null : getSystemService(PerformanceHintManager.class);
+        if (hints != null) {
+            long frame = (long) (1e9 / highestRate());
+            deadline = hints.createHintSession(new int[] {Process.myTid()}, frame);
+        }
+    }
+
+    /** How long the last frame took, in ns; on the thread that draws them. */
+    public void drew(long ns) {
+        if (deadline != null && Build.VERSION.SDK_INT >= 31) {
+            deadline.reportActualWorkDuration(ns);
+        }
+    }
+
+    /** Whether a developer asked for the log's `tag`: `setprop log.tag.TAG DEBUG`. */
+    public boolean logs(String tag) {
+        return Log.isLoggable(tag, Log.DEBUG);
     }
 
     /** The system's language and region, as BCP 47: "uz-UZ". */
@@ -231,14 +366,18 @@ public final class BrowserActivity extends GameActivity {
     }
 
     /**
-     * Dark icons on the system's bars over a light page, light ones over a
-     * dark; the navigation bar in the page's ground, as some phones (MIUI's
-     * three buttons) paint it themselves however clear it is asked to be.
+     * The navigation bar in the colour the page ends in, as some phones
+     * (MIUI's three buttons) paint it themselves however clear it is asked
+     * to be.
      */
+    public void foot(int color) {
+        main.post(() -> getWindow().setNavigationBarColor(color));
+    }
+
+    /** Dark icons on the system's bars over a light page, light ones over a dark. */
     public void barIcons(boolean dark) {
         main.post(() -> {
             Window window = getWindow();
-            window.setNavigationBarColor(dark ? LIGHT_GROUND : DARK_GROUND);
             if (Build.VERSION.SDK_INT >= 30) {
                 WindowInsetsController bars = window.getInsetsController();
                 if (bars != null) {
