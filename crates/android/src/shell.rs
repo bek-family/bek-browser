@@ -349,6 +349,9 @@ impl Shell {
             Happened::Resumed => {
                 self.screen.timing.set(self.java.logs(timing::TAG));
                 self.launched();
+                if let Some(own) = &mut self.own {
+                    own.window.came_back();
+                }
             }
             Happened::Destroyed => self.life = Life::Done,
         }

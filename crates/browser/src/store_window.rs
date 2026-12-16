@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use apphost::{Activity, DeviceKind, Listed, Stage, StoreAsk, StoreJob, StoreView};
 
@@ -16,6 +17,12 @@ use crate::desktop::{Desktop, Launcher};
 use crate::language::Language;
 use crate::store::pictures::Pictures;
 use crate::store::{Installed, Job, Offer, Store};
+
+/// How long until a repository that could not be reached is tried again:
+/// the network may have come back.
+const RETRY: Duration = Duration::from_secs(3);
+/// How long an index read is good for while the store stays open.
+const AGED: Duration = Duration::from_mins(10);
 
 /// Where the store runs, which says what it does with an app it installs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +58,8 @@ pub struct StoreSide {
     effects: Vec<StoreEffect>,
     /// Whether the app is to be shown the store again.
     stale: bool,
+    /// When the repository was last read, or tried.
+    read: Instant,
 }
 
 impl StoreSide {
@@ -74,7 +83,34 @@ impl StoreSide {
         let pictures = Pictures::new(store.repository(), waker);
         let known = versions(&store);
         let (effects, stale) = (Vec::new(), true);
-        Self { store, pictures, desktop, place, language, known, effects, stale }
+        let read = Instant::now();
+        Self { store, pictures, desktop, place, language, known, effects, stale, read }
+    }
+
+    /// The repository read again by itself, when it could not be reached
+    /// and its time to be tried again has come, or what was read is old.
+    fn watch(&mut self) {
+        let due = if self.store.unreached().is_some() { RETRY } else { AGED };
+        if !self.store.is_busy() && self.read.elapsed() >= due {
+            self.store.read_quietly();
+            self.read = Instant::now();
+        }
+    }
+
+    /// When the store is to be followed again though nothing happens: to
+    /// try a repository not reached.
+    #[must_use]
+    pub fn next_wake(&self) -> Option<Instant> {
+        let waits = self.store.unreached().is_some() && !self.store.is_busy();
+        waits.then(|| self.read + RETRY)
+    }
+
+    /// The window in front again: a repository not reached tried at once.
+    pub fn came_back(&mut self) {
+        if self.store.unreached().is_some() && !self.store.is_busy() {
+            self.store.read_quietly();
+            self.read = Instant::now();
+        }
     }
 
     /// The store and its app brought together: what came taken in, what
@@ -87,7 +123,9 @@ impl StoreSide {
             }
             self.settle();
             self.stale = true;
+            self.read = Instant::now();
         }
+        self.watch();
         self.stale |= self.store.take_progress();
         for (asked, picture) in self.pictures.take() {
             app.give_store_picture(&asked, picture);
@@ -249,6 +287,7 @@ mod tests {
     use super::*;
     use crate::store::Installation;
     use crate::store::installed::Shelf;
+    use crate::store::repository::Repository;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("bek-side-{name}-{}", std::process::id()));
@@ -307,6 +346,27 @@ mod tests {
         assert_eq!(effects[0], StoreEffect::Open("notes".into()));
         assert!(matches!(&effects[1], StoreEffect::AddToHome(app) if app.title == "Notes"));
         assert_eq!(effects.len(), 2);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_repository_not_reached_is_tried_again_in_a_moment_and_at_once_when_the_person_is_back() {
+        let folder = folder("retry");
+        let mut side = side(&folder, Place::Phone);
+        assert_eq!(side.next_wake(), None, "nothing to wait for");
+        // A port nothing listens on.
+        let key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+        let repository = Repository::parse(&format!("url: http://127.0.0.1:1\nkey: {key}\n"));
+        side.store = Store::new(repository, Shelf::open(folder.clone()), Arc::new(|| {}));
+        while !side.store.poll() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(side.next_wake(), Some(side.read + RETRY));
+        side.watch();
+        assert!(!side.store.is_busy(), "not yet");
+        side.came_back();
+        assert!(side.store.is_busy());
+        assert_eq!(side.view().activity, Activity::Idle, "nobody asked, so nothing is said");
         let _ = std::fs::remove_dir_all(folder);
     }
 

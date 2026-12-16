@@ -250,8 +250,9 @@ impl Shell {
     /// When the page alone, or the app singing behind it, wants its next
     /// frame.
     pub(super) fn own_wake(&self) -> Option<Instant> {
-        let windows = self.own.iter().chain(&self.singing);
-        windows.filter_map(|own| own.window.next_wake()).min()
+        // Out of sight, only what sings goes on.
+        let seen = self.own.iter().filter(|_| self.screen.is_seen());
+        seen.chain(&self.singing).filter_map(|own| own.window.next_wake()).min()
     }
 
     /// What a page alone asked of the phone, done: its text copied, its

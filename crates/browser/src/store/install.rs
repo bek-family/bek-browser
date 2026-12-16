@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use package::{Entry, Manifest};
 
-use super::repository::Repository;
+use super::repository::{Repository, agent};
 use crate::apps::{Waker, write_whole};
 
 /// The largest package fetched.
@@ -55,7 +55,7 @@ fn fetch(url: &str, entry: &Entry, (came, waker): (&AtomicU64, &Waker)) -> Resul
     if entry.size > MOST_PACKAGE {
         return Err(format!("{} is larger than a package may be", entry.file));
     }
-    let mut answer = ureq::get(url).call().map_err(|error| format!("{url}: {error}"))?;
+    let mut answer = agent().get(url).call().map_err(|error| format!("{url}: {error}"))?;
     let mut body = answer.body_mut().with_config().limit(entry.size + 1).reader();
     let mut bytes = Vec::with_capacity(entry.size as usize);
     let (mut chunk, mut told) = (vec![0; CHUNK], 0);

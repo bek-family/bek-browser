@@ -6,4 +6,8 @@
     <string name="cannot_download">This file cannot be downloaded</string>
     <string name="cannot_pin">This phone cannot add icons to its home screen</string>
     <string name="cannot_browse">This phone has no browser</string>
+    <string name="pinned">Added to the home screen</string>
+    <string name="allow_pin">Allow icons on the home screen</string>
+    <string name="allow_pin_how">This phone does not let the store put icons on the home screen. Open its permissions and turn on “Home screen shortcuts”; the icon is then added by itself.</string>
+    <string name="open_settings">Open permissions</string>
 </resources>

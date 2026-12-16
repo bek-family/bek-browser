@@ -122,6 +122,11 @@ impl Screen {
         self.changed = true;
     }
 
+    /// Whether there is a window to show in.
+    pub fn is_seen(&self) -> bool {
+        self.window.is_some()
+    }
+
     /// The window gone: nothing is shown until another comes.
     pub fn detach(&mut self) {
         if let Some(gpu) = &mut self.gpu {

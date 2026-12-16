@@ -4,4 +4,8 @@
     <string name="cannot_download">Этот файл нельзя скачать</string>
     <string name="cannot_pin">Этот телефон не может добавлять значки на главный экран</string>
     <string name="cannot_browse">На этом телефоне нет браузера</string>
+    <string name="pinned">Добавлено на главный экран</string>
+    <string name="allow_pin">Разрешите значки на главном экране</string>
+    <string name="allow_pin_how">Телефон не разрешает магазину добавлять значки на главный экран. Откройте разрешения и включите «Ярлыки рабочего стола» — значок добавится сам.</string>
+    <string name="open_settings">Открыть разрешения</string>
 </resources>

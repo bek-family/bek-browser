@@ -67,6 +67,8 @@ public final class BrowserActivity extends GameActivity {
      */
     private SplashScreenView start;
     private boolean opened;
+    /** The apps' icons on the home screen. */
+    private Shortcuts shortcuts;
     /**
      * What the activity was last started for, until the native side takes
      * it: an app's target, from its home-screen icon; "" for the browser
@@ -104,6 +106,7 @@ public final class BrowserActivity extends GameActivity {
         clipboard = getSystemService(ClipboardManager.class);
         clipboard.addPrimaryClipChangedListener(() -> changes++);
         edgeToEdge(getWindow());
+        shortcuts = new Shortcuts(this);
         launched(getIntent());
     }
 
@@ -162,7 +165,7 @@ public final class BrowserActivity extends GameActivity {
         main.post(() -> {
             Bitmap own = picture.isEmpty() ? null : Shortcuts.ofPicture(this, picture);
             Bitmap icon = own == null ? Shortcuts.ofLetter(this, letter, color) : own;
-            Shortcuts.pin(this, target, title, icon);
+            shortcuts.pin(target, title, icon);
         });
     }
 
@@ -185,6 +188,12 @@ public final class BrowserActivity extends GameActivity {
     public void taskLabel(String label) {
         main.post(() -> setTaskDescription(
             new ActivityManager.TaskDescription(label.isEmpty() ? null : label)));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        shortcuts.cameBack();
     }
 
     @Override

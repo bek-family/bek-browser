@@ -4,7 +4,7 @@
 //! when the key's signature over it holds.
 
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use package::{Index, VerifyingKey};
 
@@ -102,7 +102,7 @@ impl Repository {
     }
 
     /// Where its index is kept: a folder of its own, by its key.
-    fn kept(&self) -> PathBuf {
+    pub(super) fn kept(&self) -> PathBuf {
         let key = self.key.as_bytes().first_chunk().copied().unwrap_or_default();
         cache_folder().join("store").join(format!("{:016x}", u64::from_be_bytes(key)))
     }
@@ -116,13 +116,23 @@ pub struct Read {
     pub unreached: Option<String>,
 }
 
+/// What asks the servers: one that does not answer in time is given up, so
+/// that a network lost meanwhile holds nothing for ever.
+#[must_use]
+pub fn agent() -> ureq::Agent {
+    const WAIT: Option<Duration> = Some(Duration::from_secs(12));
+    let config = ureq::Agent::config_builder();
+    let config = config.timeout_resolve(WAIT).timeout_connect(WAIT).timeout_send_request(WAIT);
+    config.timeout_recv_response(WAIT).build().into()
+}
+
 /// What a server answers for `url`, no more than `most` bytes.
 ///
 /// # Errors
 ///
 /// When it does not answer, or answers more.
 pub fn get(url: &str, most: u64) -> Result<Vec<u8>, String> {
-    let mut answer = ureq::get(url).call().map_err(|error| format!("{url}: {error}"))?;
+    let mut answer = agent().get(url).call().map_err(|error| format!("{url}: {error}"))?;
     answer.body_mut().with_config().limit(most).read_to_vec().map_err(|error| error.to_string())
 }
 

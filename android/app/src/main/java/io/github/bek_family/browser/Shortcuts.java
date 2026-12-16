@@ -1,9 +1,17 @@
 package io.github.bek_family.browser;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.AppOpsManager;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -14,7 +22,14 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
+import android.net.Uri;
+import android.os.Process;
+import android.provider.Settings;
 import android.widget.Toast;
+
+import androidx.core.content.ContextCompat;
+
+import java.lang.reflect.Method;
 
 /**
  * A Bek app put on the phone's home screen: a pinned shortcut, its icon
@@ -28,16 +43,113 @@ final class Shortcuts {
     private static final float SHOWN_DP = 72f;
     private static final float LETTER_SHARE = 0.36f;
 
-    private Shortcuts() {
+    /** Xiaomi's permission to put icons on the home screen, which Android has not: its number. */
+    private static final int MIUI_SHORTCUTS = 10017;
+    /** Xiaomi's page of a program's permissions, and what names the program to it. */
+    private static final String MIUI_EDITOR = "miui.intent.action.APP_PERM_EDITOR";
+    private static final String MIUI_EDITED = "extra_pkgname";
+    /** What the launcher says once the icon is there. */
+    private static final String PINNED = "io.github.bek_family.browser.PINNED";
+
+    private final Activity activity;
+    /** The icon to put there once the person lets it: they were sent to allow it. */
+    private Runnable waiting;
+
+    /** For `activity`, once it is made. */
+    Shortcuts(Activity activity) {
+        this.activity = activity;
+        BroadcastReceiver done = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                say(R.string.pinned);
+            }
+        };
+        ContextCompat.registerReceiver(activity, done, new IntentFilter(PINNED),
+            ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
-    /** The system asked to put `target`'s icon on the home screen; on the main thread. */
-    static void pin(Activity activity, String target, String title, Bitmap icon) {
+    /**
+     * `target`'s icon put on the home screen, on the main thread: asked of
+     * the system; or, where the phone does not let the program, said so,
+     * with the way to allow it, and put there once it is allowed.
+     */
+    void pin(String target, String title, Bitmap icon) {
         ShortcutManager shortcuts = activity.getSystemService(ShortcutManager.class);
         if (shortcuts == null || !shortcuts.isRequestPinShortcutSupported()) {
-            Toast.makeText(activity, R.string.cannot_pin, Toast.LENGTH_SHORT).show();
-            return;
+            say(R.string.cannot_pin);
+        } else if (isForbidden()) {
+            waiting = () -> pin(target, title, icon);
+            askToAllow();
+        } else {
+            request(shortcuts, target, title, icon);
         }
+    }
+
+    /** The activity in front again: an icon that waited to be allowed put there, if it is now. */
+    void cameBack() {
+        Runnable icon = waiting;
+        if (icon != null && !isForbidden()) {
+            waiting = null;
+            icon.run();
+        }
+    }
+
+    /**
+     * Whether the phone refuses the program's icons without a word, as
+     * Xiaomi's do until the person allows them. Android has no way to ask;
+     * Xiaomi's is reached by its number.
+     */
+    private boolean isForbidden() {
+        try {
+            AppOpsManager permissions = activity.getSystemService(AppOpsManager.class);
+            Method check = AppOpsManager.class.getMethod(
+                "checkOpNoThrow", int.class, int.class, String.class);
+            Object mode = check.invoke(
+                permissions, MIUI_SHORTCUTS, Process.myUid(), activity.getPackageName());
+            return mode instanceof Integer
+                && ((int) mode == AppOpsManager.MODE_IGNORED || (int) mode == AppOpsManager.MODE_ERRORED);
+        } catch (ReflectiveOperationException | RuntimeException notXiaomis) {
+            return false;
+        }
+    }
+
+    private void askToAllow() {
+        new AlertDialog.Builder(activity, phonesOwnDialog())
+            .setTitle(R.string.allow_pin)
+            .setMessage(R.string.allow_pin_how)
+            .setNegativeButton(android.R.string.cancel, (dialog, which) -> waiting = null)
+            .setPositiveButton(R.string.open_settings, (dialog, which) -> openPermissions())
+            .setOnCancelListener(dialog -> waiting = null)
+            .show();
+    }
+
+    /** The look of the phone's own questions, light or dark as the phone is. */
+    private int phonesOwnDialog() {
+        int night = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES
+            ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    }
+
+    private void openPermissions() {
+        Intent xiaomis = new Intent(MIUI_EDITOR).putExtra(MIUI_EDITED, activity.getPackageName());
+        Intent androids = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", activity.getPackageName(), null));
+        for (Intent page : new Intent[] {xiaomis, androids}) {
+            try {
+                activity.startActivity(page);
+                return;
+            } catch (ActivityNotFoundException | SecurityException missing) {
+                // The next one, then.
+            }
+        }
+    }
+
+    private void say(int words) {
+        Toast.makeText(activity, words, Toast.LENGTH_SHORT).show();
+    }
+
+    private void request(ShortcutManager shortcuts, String target, String title, Bitmap icon) {
         Intent open = new Intent(activity, BrowserActivity.class)
             .setAction(BrowserActivity.OPEN_APP)
             .putExtra(BrowserActivity.EXTRA_APP, target);
@@ -47,7 +159,9 @@ final class Shortcuts {
             .setIcon(Icon.createWithAdaptiveBitmap(icon))
             .setIntent(open)
             .build();
-        shortcuts.requestPinShortcut(info, null);
+        PendingIntent done = PendingIntent.getBroadcast(activity, 0,
+            new Intent(PINNED).setPackage(activity.getPackageName()), PendingIntent.FLAG_IMMUTABLE);
+        shortcuts.requestPinShortcut(info, done.getIntentSender());
     }
 
     /**

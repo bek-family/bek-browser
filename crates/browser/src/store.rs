@@ -46,6 +46,9 @@ pub struct Store {
     /// Why the index shown is the one kept from before: the repository
     /// could not be reached.
     unreached: Option<String>,
+    /// Whether the index is being read again by itself, which nobody asked
+    /// for and is not said.
+    quietly: bool,
     /// How much the installations under way had come when last looked at.
     came: u64,
     shelf: Shelf,
@@ -75,6 +78,7 @@ impl Store {
             offer: Offer::NotSetUp,
             coming: None,
             unreached: None,
+            quietly: false,
             came: 0,
             shelf,
             jobs: HashMap::new(),
@@ -84,8 +88,24 @@ impl Store {
         store
     }
 
-    /// The index fetched again.
+    /// The index fetched again, as a person asked.
     pub fn refresh(&mut self) {
+        self.read();
+        self.quietly = false;
+        // An index read before is shown until the new one comes.
+        if self.coming.is_some() && !matches!(self.offer, Offer::Ready(_)) {
+            self.offer = Offer::Loading;
+        }
+    }
+
+    /// The index fetched again by itself, what is known of it kept as it is
+    /// until it comes.
+    pub fn read_quietly(&mut self) {
+        self.read();
+        self.quietly = true;
+    }
+
+    fn read(&mut self) {
         let Some(repository) = self.repository.clone() else {
             return;
         };
@@ -97,10 +117,6 @@ impl Store {
         });
         if started.is_ok() {
             self.coming = Some(receiver);
-            // An index read before is shown until the new one comes.
-            if !matches!(self.offer, Offer::Ready(_)) {
-                self.offer = Offer::Loading;
-            }
         }
     }
 
@@ -142,9 +158,16 @@ impl Store {
         self.repository.as_ref()
     }
 
-    /// Whether the index is being fetched.
+    /// Whether the index is being fetched, as a person asked or for the
+    /// first time.
     #[must_use]
     pub fn is_reading(&self) -> bool {
+        self.coming.is_some() && !self.quietly
+    }
+
+    /// Whether the index is being fetched, whoever asked.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
         self.coming.is_some()
     }
 
@@ -289,18 +312,23 @@ mod tests {
     /// A repository of the counter, served over HTTP on this machine for
     /// the test: its address and key, as a file names them.
     fn served() -> String {
+        serve(&TcpListener::bind("127.0.0.1:0").unwrap(), &Key::from_bytes(&[9; 32]))
+    }
+
+    /// The same, served by `listener` and signed by `key`.
+    fn serve(listener: &TcpListener, key: &Key) -> String {
         let counter = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/apps/counter.wasm");
-        let (publisher, key) = (Key::from_bytes(&[7; 32]), Key::from_bytes(&[9; 32]));
+        let publisher = Key::from_bytes(&[7; 32]);
         let signed = package::sign(&std::fs::read(counter).unwrap(), &publisher).unwrap();
         let index = Index {
             apps: vec![Entry::of(&signed, "counter.wasm").unwrap()],
             system: None,
             front: None,
         };
-        let (json, signature) = index.signed(&key).unwrap();
+        let (json, signature) = index.signed(key).unwrap();
         let files = [("/index.json", json), ("/index.sig", signature), ("/counter.wasm", signed)];
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
+        let listener = listener.try_clone().unwrap();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
@@ -369,6 +397,26 @@ mod tests {
         let kept = store.find("weather").unwrap();
         assert_eq!((kept.needs.len(), kept.allowed.len()), (2, 1));
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_repository_not_reached_is_there_once_it_is_read_again_and_nothing_is_said_meanwhile() {
+        let key = Key::from_bytes(&[5; 32]);
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let hex = hex(key.verifying_key().as_bytes());
+        let repository = Repository::parse(&format!("url: http://127.0.0.1:{port}\nkey: {hex}\n"));
+        let kept = repository.as_ref().unwrap().kept();
+        let _ = std::fs::remove_dir_all(&kept);
+        let mut store = Store::new(repository, Shelf::default(), Arc::new(|| {}));
+        assert!(store.is_reading());
+        until(&mut store, |store| store.unreached().is_some());
+        serve(&TcpListener::bind(("127.0.0.1", port)).unwrap(), &key);
+        store.read_quietly();
+        assert!(store.is_busy() && !store.is_reading());
+        assert!(matches!(store.offer(), Offer::Failed(_)), "until it comes");
+        until(&mut store, |store| matches!(store.offer(), Offer::Ready(_)));
+        assert_eq!(store.unreached(), None);
+        let _ = std::fs::remove_dir_all(kept);
     }
 
     #[test]

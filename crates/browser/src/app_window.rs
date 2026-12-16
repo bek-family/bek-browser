@@ -229,7 +229,16 @@ impl AppWindow {
     /// When the app wants its next frame, if it does.
     #[must_use]
     pub fn next_wake(&self) -> Option<Instant> {
-        self.app.next_frame()
+        let store = self.store.as_ref().and_then(|store| store.next_wake());
+        self.app.next_frame().into_iter().chain(store).min()
+    }
+
+    /// The window in front again, after others: the store looks at once
+    /// whether the network it missed is there.
+    pub fn came_back(&mut self) {
+        if let Some(store) = &mut self.store {
+            store.came_back();
+        }
     }
 
     /// Whether the page changed since it was last asked.

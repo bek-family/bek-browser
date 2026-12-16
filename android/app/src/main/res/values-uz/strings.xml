@@ -4,4 +4,8 @@
     <string name="cannot_download">Bu faylni yuklab olib boʻlmaydi</string>
     <string name="cannot_pin">Bu telefon bosh ekranga ikonka qoʻsha olmaydi</string>
     <string name="cannot_browse">Bu telefonda brauzer yoʻq</string>
+    <string name="pinned">Bosh ekranga qoʻyildi</string>
+    <string name="allow_pin">Bosh ekranga ruxsat kerak</string>
+    <string name="allow_pin_how">Telefoningiz doʻkonga bosh ekranga ikonka qoʻyishni taqiqlagan. Ruxsatlarni ochib, “Bosh ekran yorliqlari” (Home screen shortcuts) bandini yoqing. Qaytganingizda ikonka oʻzi qoʻyiladi.</string>
+    <string name="open_settings">Ruxsatlarni ochish</string>
 </resources>
