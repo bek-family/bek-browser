@@ -78,8 +78,8 @@ fn check() -> Result {
 fn store_app() -> Result {
     let folder = root().join("store-app");
     let bek_app = std::env::var_os("BEK_APP").unwrap_or_else(|| "bek-app".into());
-    let mut build = Command::new(&bek_app);
-    let status = released(build.arg("build").current_dir(&folder)).status();
+    let mut command = Command::new(&bek_app);
+    let status = released(command.arg("build").current_dir(&folder)).status();
     let status = status
         .map_err(|error| format!("bek-app: {error} (cargo install it: store-app/README.md)"))?;
     if !status.success() {
