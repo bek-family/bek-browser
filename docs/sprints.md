@@ -748,3 +748,10 @@ ubuntu app center va hokazolar kabi zamonaviy dizayn bilan".
   - Saboq: dizayn 1 zichlikda emas, telefonnikida ham ko'riladi
     (`bek-preview --density 325`), va telefonda o'zim ochib ko'rmasdan "tayyor"
     demayman.
+- **0.1.0 release (2026-12-16):**
+  https://github.com/bek-family/store/releases/tag/v0.1.0 —
+  `bek-store_0.1.0_amd64.deb`, `bek-store-0.1.0.apk`, `SHA256SUMS`. APK
+  bek-family'ning doimiy kaliti bilan imzolangan (`cargo xtask apk --store
+  --release`; kalit repoda emas). `.deb` toza `ubuntu:26.04` konteynerida,
+  APK toza Android 14 emulyatorida: do'kon ochildi, Ob-havo o'rnatilib
+  ochildi, telefonda bosh ekranga qo'yildi.

@@ -17,7 +17,7 @@
 //!   built for release and packed as a Debian package in `target/deb`.
 //! - `cargo xtask flatpak [--store]`: the browser, or the store, built as a
 //!   Flatpak, offline, and bundled in `target/flatpak`.
-//! - `cargo xtask apk [--store] [--install]`: the browser, or the store,
+//! - `cargo xtask apk [--store] [--release] [--install]`: the browser, or the store,
 //!   built for Android as an APK in `target/apk`; installed on the phone adb
 //!   sees and started.
 
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
             Some("deb") => deb::run(&arguments[1..]),
             Some("flatpak") => flatpak::run(&arguments[1..]),
             Some("apk") => apk::run(&arguments[1..]),
-            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | store-app | deb [--store] | flatpak [--store] | apk [--store] [--install]"
+            _ => Err("usage: cargo xtask check | run [address] | shot [address] [out.png] [theme] | try … | store-app | deb [--store] | flatpak [--store] | apk [--store] [--release] [--install]"
                 .into()),
         };
     match result {
@@ -78,7 +78,8 @@ fn check() -> Result {
 fn store_app() -> Result {
     let folder = root().join("store-app");
     let bek_app = std::env::var_os("BEK_APP").unwrap_or_else(|| "bek-app".into());
-    let status = Command::new(&bek_app).arg("build").current_dir(&folder).status();
+    let mut build = Command::new(&bek_app);
+    let status = released(build.arg("build").current_dir(&folder)).status();
     let status = status
         .map_err(|error| format!("bek-app: {error} (cargo install it: store-app/README.md)"))?;
     if !status.success() {
@@ -125,6 +126,19 @@ fn shot(arguments: &[String]) -> Result {
 pub(crate) fn cargo(arguments: &[&str]) -> Result {
     let status = Command::new(env!("CARGO")).args(arguments).current_dir(root()).status()?;
     if status.success() { Ok(()) } else { Err(format!("cargo {}: {status}", arguments[0]).into()) }
+}
+
+/// `command`, a build of what others are given, told to name the sources
+/// from `~`: a panic says its file, and whose computer built the program is
+/// nobody's matter.
+pub(crate) fn released(command: &mut Command) -> &mut Command {
+    if let Some(home) = std::env::var_os("HOME") {
+        let mut flag = std::ffi::OsString::from("--remap-path-prefix=");
+        flag.push(home);
+        flag.push("=~");
+        command.env("CARGO_ENCODED_RUSTFLAGS", flag);
+    }
+    command
 }
 
 /// The repository: the folder above this crate's.

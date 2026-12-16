@@ -90,6 +90,9 @@ On Android 9 or newer, from this checkout with a phone adb sees:
 cargo xtask apk --install                        # build, install, start
 ```
 
+Bek Store, the store apart from the browser, is released for Linux and
+Android in [bek-family/store](https://github.com/bek-family/store/releases).
+
 The guide says the rest: [`docs/guide.md`](docs/guide.md).
 
 ## The store
@@ -151,7 +154,7 @@ cargo xtask shot [address,…] [out.png] [theme]       # under Xvfb, to a PNG
 cargo xtask try --open a.html "click 600 64" "type bek.uz" "key Return" "shot x"
 cargo xtask deb                                      # target/deb/bek-browser_<version>_<arch>.deb
 cargo xtask flatpak                                  # target/flatpak/bek-browser.flatpak
-cargo xtask apk [--install]                          # target/apk/bek-browser.apk
+cargo xtask apk [--store] [--release] [--install]    # target/apk/bek-browser.apk
 ```
 
 `cargo xtask deb` builds for release and packs a Debian package that
@@ -169,7 +172,9 @@ org.freedesktop.Sdk.Extension.rust-stable//25.08`.
 APK with Gradle; `--install` puts it on the phone adb sees and starts it.
 It needs the Android SDK (`ANDROID_HOME`, else `~/Android/Sdk`) with an NDK,
 `cargo install cargo-ndk`, a JDK and `rustup target add
-aarch64-linux-android`.
+aarch64-linux-android`. With `--release` the APK is signed by bek-family's
+key (`BEK_ANDROID_KEY`, else `~/.config/bek-family/keys/android.properties`),
+as every later version must be.
 
 `cargo xtask try` drives the browser under Xvfb with xdotool — clicks,
 drags, keys, typing — and saves its window, popups included, between the

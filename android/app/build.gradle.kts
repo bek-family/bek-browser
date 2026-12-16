@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
@@ -57,9 +59,24 @@ android {
         }
     }
 
+    // bek-family's key, kept apart from the code: the file BEK_ANDROID_KEY
+    // names says where it is (`cargo xtask apk --release`). With none, a
+    // release is left unsigned.
+    val releaseKey = providers.environmentVariable("BEK_ANDROID_KEY").orNull?.let { path ->
+        val key = Properties().apply { file(path).inputStream().use { load(it) } }
+        signingConfigs.create("bekFamily") {
+            storeFile = file(path).resolveSibling(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("storePassword")
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = releaseKey
         }
     }
 

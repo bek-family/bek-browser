@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::product::Product;
-use crate::{Result, cargo, root};
+use crate::{Result, released, root};
 
 /// The oldest versions of the packages the programs need features of:
 /// GTK 4.20, WebKitGTK 2.50 (`Cargo.toml`'s `v4_20`, `v2_50`).
@@ -23,7 +23,12 @@ const OLDEST: [(&str, &str); 4] = [
 pub fn run(arguments: &[String]) -> Result {
     let product = Product::named(arguments)?;
     let name = product.name;
-    cargo(&["build", "--release", "-q", "-p", name])?;
+    let mut build = Command::new(env!("CARGO"));
+    build.args(["build", "--release", "-q", "-p", name]).current_dir(root());
+    let status = released(&mut build).status()?;
+    if !status.success() {
+        return Err(format!("cargo build: {status}").into());
+    }
     let program = root().join("target/release").join(name);
     let version = product.version()?;
     let architecture = output("dpkg", &["--print-architecture"])?;
